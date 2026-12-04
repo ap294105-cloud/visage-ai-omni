@@ -1,7 +1,12 @@
 import os
 import re
+import sys
 
-d = 'node_modules/jspdf/dist'
+d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'node_modules', 'jspdf', 'dist')
+if not os.path.isdir(d):
+    print(f"Skipping patch: {d} not found")
+    sys.exit(0)
+
 for f in os.listdir(d):
     if f.endswith('.js'):
         path = os.path.join(d, f)
