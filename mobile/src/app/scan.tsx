@@ -178,7 +178,10 @@ export default function App() {
         <View style={styles.footer}>
           <TouchableOpacity 
             style={styles.cancelBtn}
-            onPress={() => setShowQrPrompt(false)}
+            onPress={() => {
+              setShowQrPrompt(false);
+              setShowIntake(true);
+            }}
           >
             <Text style={styles.cancelText}>✕   CANCEL</Text>
           </TouchableOpacity>
