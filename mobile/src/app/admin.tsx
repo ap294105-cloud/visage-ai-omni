@@ -7,6 +7,13 @@ const API_URL = `${API_BASE}/api/v2/admin/records`;
 const ADMIN_ID = process.env.EXPO_PUBLIC_ADMIN_ID;
 const ADMIN_PASSWORD = process.env.EXPO_PUBLIC_ADMIN_PASSWORD;
 
+function formatTimestamp(ts?: string): string {
+  if (!ts) return 'N/A';
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return 'N/A';
+  return `${date.toLocaleTimeString()} | ${date.toLocaleDateString()}`;
+}
+
 export default function AdminDashboard() {
   const router = useRouter();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -170,15 +177,22 @@ export default function AdminDashboard() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          {records.map((r, i) => (
+          {records.map((r, i) => {
+            const stressIndex = r.vitals_ai?.stress_index;
+            const dominantEmotion = r.empathic_ai?.dominant_emotion;
+            const trustIndex = r.empathic_ai?.trust_index;
+            const fitzpatrick = r.dermal_health?.fitzpatrick_type;
+            const skinHex = r.dermal_health?.skin_tone_hex;
+
+            return (
             <TouchableOpacity key={r.id || i} style={styles.card} onPress={() => handleCardPress(r)} activeOpacity={0.7}>
               <View style={styles.cardHeader}>
                 <View>
-                  <Text style={styles.recordId}>{r.user_id}</Text>
+                  <Text style={styles.recordId}>{r.user_id || 'UNKNOWN'}</Text>
                   <Text style={styles.recordName}>{r.full_name || 'UNKNOWN'} | AGE: {r.age || 'N/A'} | SEX: {r.gender?.toUpperCase() || 'N/A'}</Text>
                 </View>
                 <Text style={styles.recordTime}>
-                  {new Date(r.timestamp).toLocaleTimeString()} | {new Date(r.timestamp).toLocaleDateString()}
+                  {formatTimestamp(r.timestamp)}
                 </Text>
               </View>
 
@@ -200,40 +214,41 @@ export default function AdminDashboard() {
                   {/* Vitals AI */}
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>STRESS INDEX</Text>
-                    <Text style={[styles.metricValue, { color: r.vitals_ai.stress_index > 65 ? '#ef4444' : '#10b981' }]}>
-                      {r.vitals_ai.stress_index}/100
+                    <Text style={[styles.metricValue, { color: (stressIndex ?? 0) > 65 ? '#ef4444' : '#10b981' }]}>
+                      {stressIndex ?? 'N/A'}/100
                     </Text>
                   </View>
 
                   {/* Empathic AI */}
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>DOMINANT STATE</Text>
-                    <Text style={styles.metricValue}>{r.empathic_ai.dominant_emotion.toUpperCase()}</Text>
+                    <Text style={styles.metricValue}>{dominantEmotion ? String(dominantEmotion).toUpperCase() : 'N/A'}</Text>
                   </View>
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>TRUST INDEX</Text>
-                    <Text style={[styles.metricValue, { color: r.empathic_ai.trust_index < 50 ? '#ef4444' : '#3b82f6' }]}>
-                      {r.empathic_ai.trust_index}/100
+                    <Text style={[styles.metricValue, { color: (trustIndex ?? 100) < 50 ? '#ef4444' : '#3b82f6' }]}>
+                      {trustIndex ?? 'N/A'}/100
                     </Text>
                   </View>
 
                   {/* Dermal AI */}
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>FITZPATRICK</Text>
-                    <Text style={styles.metricValue}>TYPE {r.dermal_health.fitzpatrick_type}</Text>
+                    <Text style={styles.metricValue}>{fitzpatrick ? `TYPE ${fitzpatrick}` : 'N/A'}</Text>
                   </View>
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>SKIN HEX</Text>
                     <View style={styles.hexBadge}>
-                      <View style={[styles.hexColor, { backgroundColor: r.dermal_health.skin_tone_hex }]} />
-                      <Text style={styles.hexText}>{r.dermal_health.skin_tone_hex}</Text>
+                      <View style={[styles.hexColor, { backgroundColor: skinHex || '#333333' }]} />
+                      <Text style={styles.hexText}>{skinHex || 'N/A'}</Text>
                     </View>
                   </View>
 
                 </View>
               </View>
             </TouchableOpacity>
-          ))}
+            );
+          })}
         </ScrollView>
       )}
     </SafeAreaView>
