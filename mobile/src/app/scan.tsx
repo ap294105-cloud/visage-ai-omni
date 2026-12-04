@@ -13,11 +13,10 @@ export default function App() {
   const [subjectId, setSubjectId] = useState('');
   const [showIntake, setShowIntake] = useState(true);
 
-  // Now using public live Localtunnel URLs
-  const backendHost = 'https://visage-backend.onrender.com';
+  const backendHost = (process.env.EXPO_PUBLIC_API_URL || 'https://visage-backend.onrender.com').replace(/\/+$/, '');
   const frontendHost = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://visage-ai-omni.netlify.app';
   
-  const scanUrl = `${frontendHost}/capture?subjectId=${encodeURIComponent(subjectId)}&fullName=${encodeURIComponent(fullName)}&age=${encodeURIComponent(age)}&gender=${encodeURIComponent(gender)}`;
+  const scanUrl = `${frontendHost}/capture?subjectId=${encodeURIComponent(subjectId)}&fullName=${encodeURIComponent(fullName.trim())}&age=${encodeURIComponent(age.trim())}&gender=${encodeURIComponent(gender.trim())}`;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(scanUrl)}`;
 
   useEffect(() => {
@@ -26,7 +25,7 @@ export default function App() {
     let isMounted = true;
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`${backendHost}/api/v2/admin/record/${subjectId}`, {
+        const res = await fetch(`${backendHost}/api/v2/admin/record/${encodeURIComponent(subjectId)}`, {
           headers: { 'Bypass-Tunnel-Reminder': 'true' }
         });
         if (res.ok && isMounted) {
@@ -62,6 +61,17 @@ export default function App() {
     };
   }, [showQrPrompt, subjectId, backendHost, router]);
 
+  const trimmedName = fullName.trim();
+  const trimmedAge = age.trim();
+  const trimmedGender = gender.trim();
+  const parsedAge = Number(trimmedAge);
+  const isFormValid =
+    trimmedName.length > 0 &&
+    trimmedGender.length > 0 &&
+    Number.isInteger(parsedAge) &&
+    parsedAge >= 1 &&
+    parsedAge <= 120;
+
   if (showIntake) {
     return (
       <SafeAreaView style={styles.container}>
@@ -96,17 +106,24 @@ export default function App() {
             </View>
 
             <TouchableOpacity 
-              style={[styles.button, { opacity: fullName && age && gender ? 1 : 0.5, marginTop: 10 }]}
-              disabled={!fullName || !age || !gender}
+              style={[styles.button, { opacity: isFormValid ? 1 : 0.5, marginTop: 10 }]}
+              disabled={!isFormValid}
               onPress={() => {
-                const initials = fullName.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2) || 'XX';
+                const initials =
+                  trimmedName
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .map(n => n[0])
+                    .join('')
+                    .toUpperCase()
+                    .substring(0, 2) || 'XX';
                 const random = Math.floor(1000 + Math.random() * 9000);
-                const newSubjectId = `UPV-${initials}-${age}-${random}`;
+                const newSubjectId = `UPV-${initials}-${trimmedAge}-${random}`;
                 setSubjectId(newSubjectId);
                 setShowIntake(false);
                 
                 if (Platform.OS !== 'web') {
-                  router.push({ pathname: '/capture', params: { subjectId: newSubjectId, fullName, age, gender } });
+                  router.push({ pathname: '/capture', params: { subjectId: newSubjectId, fullName: trimmedName, age: trimmedAge, gender: trimmedGender } });
                 } else {
                   setShowQrPrompt(true);
                 }
@@ -188,7 +205,7 @@ export default function App() {
 
           <TouchableOpacity 
             style={styles.startBtn}
-            onPress={() => router.push({ pathname: '/capture', params: { subjectId, fullName, age, gender } })}
+            onPress={() => router.push({ pathname: '/capture', params: { subjectId, fullName: trimmedName, age: trimmedAge, gender: trimmedGender } })}
           >
             <Text style={styles.startBtnText}>START SCAN   →</Text>
           </TouchableOpacity>
