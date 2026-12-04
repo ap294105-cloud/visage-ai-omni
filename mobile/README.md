@@ -1,56 +1,39 @@
-# Welcome to your Expo app 👋
+# Visage AI Mobile & Web Client
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Universal Expo (React Native + Expo Router) client for Visage AI, supporting iOS, Android, and static web export.
 
-## Get started
+## App Routes (`src/app/`)
 
-1. Install dependencies
+- `/` (`index.tsx`) — Landing page with 3D Three.js canvas on web and 5-stream overview.
+- `/scan` (`scan.tsx`) — Subject intake form (`fullName`, `age`, `gender`), QR handoff on desktop web, and backend scan polling.
+- `/capture` (`capture.tsx`) — Front-camera alignment checks (`validate_face` on web, `LightSensor` check on native when available) and 30-second biometric capture (`facial_feature_set`).
+- `/result` (`result.tsx`) — Vitals AI, Empathic AI, and Dermal Health report view with web PDF/image export (`html2canvas` + `jspdf`).
+- `/admin` (`admin.tsx`) — Authenticated subject intelligence database viewer backed by `/api/v2/admin/records`.
 
-   ```bash
-   npm install
-   ```
+## Environment Variables
 
-2. Start the app
+Configure via `mobile/.env` or EAS/Netlify build settings:
 
-   ```bash
-   npx expo start
-   ```
+| Variable | Description | Default |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | FastAPI backend base URL | `https://visage-backend.onrender.com` |
+| `EXPO_PUBLIC_ADMIN_ID` | Admin login ID for `/admin` | _(required to sign in)_ |
+| `EXPO_PUBLIC_ADMIN_PASSWORD` | Admin password for `/admin` | _(required to sign in)_ |
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Local Development
 
 ```bash
-npm run reset-project
+cd mobile
+npm install
+python3 patch_jspdf.py
+npx expo start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Available Scripts & Builds
 
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- `npm start` — Start Expo dev server.
+- `npm run web` — Start Expo web target (`expo start --web`).
+- `npm run android` / `npm run ios` — Build and run native dev builds.
+- `npm run lint` — Run `expo lint`.
+- **Static Web Export (Netlify)**: Configured in the repository root `netlify.toml` (`npm install && python3 patch_jspdf.py && npx expo export -p web`, publishing `dist`). `patch_jspdf.py` patches `node_modules/jspdf/dist` for Metro/Expo bundling compatibility.
+- **Android APK Preview**: Configured in `eas.json` under the `preview` build profile.
