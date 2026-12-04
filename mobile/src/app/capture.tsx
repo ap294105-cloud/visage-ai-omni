@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, SafeAreaView, TouchableOpacity, Alert, Platform, Animated, Easing } from 'react-native';
-import { Camera, CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LightSensor } from 'expo-sensors';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { BlurView } from 'expo-blur';
@@ -10,9 +10,16 @@ type FlowState = 'camera_select' | 'align_face' | 'scanning';
 export default function CaptureScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [lux, setLux] = useState(Platform.OS === 'web' ? 500 : 0);
-  const cameraRef = useRef(null);
+  const cameraRef = useRef<CameraView>(null);
+  const isMountedRef = useRef(true);
   const router = useRouter();
   const params = useLocalSearchParams();
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const subjectId = (params.subjectId as string) || 'UPV-UNKNOWN';
   const fullName = (params.fullName as string) || 'Unknown Patient';
@@ -121,11 +128,15 @@ export default function CaptureScreen() {
   useEffect(() => {
     if (flowState !== 'scanning') {
       scannerAnim.stopAnimation();
+      scannerAnim.setValue(0);
       return;
     }
 
+    let cancelled = false;
+    const abortController = new AbortController();
+
     // Industrial slow, smooth sweep animation
-    Animated.loop(
+    const sweepLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(scannerAnim, {
           toValue: 1,
@@ -140,7 +151,8 @@ export default function CaptureScreen() {
           useNativeDriver: false,
         })
       ])
-    ).start();
+    );
+    sweepLoop.start();
 
     let currentProgress = 0;
     const interval = setInterval(() => {
@@ -149,85 +161,105 @@ export default function CaptureScreen() {
       if (currentProgress >= 100) {
         setScanProgress(100);
         clearInterval(interval);
-        executeAnalysis();
+        executeAnalysis(() => cancelled || !isMountedRef.current, abortController.signal);
       } else {
         setScanProgress(currentProgress);
       }
-    }, 550); // 55 seconds total (550ms * 100)
+    }, 300); // 30 seconds total (300ms * 100)
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      abortController.abort();
+      clearInterval(interval);
+      sweepLoop.stop();
+      scannerAnim.setValue(0);
+    };
   }, [flowState]);
 
-  const executeAnalysis = async () => {
-    if (cameraRef.current) {
-      try {
-        const photo = await cameraRef.current.takePictureAsync({ quality: 0.2, base64: true });
-        
-        const formData = new FormData();
-        formData.append('user_id', subjectId);
-        formData.append('full_name', fullName);
-        formData.append('age', age);
-        formData.append('gender', gender);
-        formData.append('ambient_lux', lux.toString());
-        formData.append('calibration_index', '1');
-        
-        if (Platform.OS === 'web') {
-          let blob;
-          if (photo.uri.startsWith('data:')) {
-            const parts = photo.uri.split(',');
-            const byteString = atob(parts[1]);
-            const mimeString = parts[0].split(':')[1].split(';')[0];
-            const ab = new ArrayBuffer(byteString.length);
-            const ia = new Uint8Array(ab);
-            for (let i = 0; i < byteString.length; i++) {
-              ia[i] = byteString.charCodeAt(i);
-            }
-            blob = new Blob([ab], {type: mimeString});
-          } else {
-            blob = await new Promise<Blob>((resolve, reject) => {
-              const xhr = new XMLHttpRequest();
-              xhr.onload = () => resolve(xhr.response);
-              xhr.onerror = () => reject(new Error('Failed to fetch blob'));
-              xhr.responseType = 'blob';
-              xhr.open('GET', photo.uri, true);
-              xhr.send(null);
-            });
-          }
-          formData.append('image_payload', blob, 'photo.jpg');
-        } else {
-          if (photo.base64) {
-            formData.append('image_base64', photo.base64);
-          } else {
-            const filename = photo.uri.split('/').pop() || 'photo.jpg';
-            const match = /\.(\w+)$/.exec(filename);
-            const type = match ? `image/${match[1]}` : `image/jpeg`;
-            formData.append('image_payload', { uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri, name: filename, type } as any);
-          }
-        }
-
-        const backendHost = 'https://visage-backend.onrender.com';
-        const response = await fetch(`${backendHost}/api/v2/analyze/facial_feature_set`, {
-          method: 'POST',
-          body: formData,
-          headers: { 'Accept': 'application/json', 'Bypass-Tunnel-Reminder': 'true' },
-        });
-
-        if (!response.ok) {
-          setFlowState('align_face');
-          Alert.alert("Analysis Failed", "Engine could not validate biometric markers.");
-          return;
-        }
-        
-        const jsonResponse = await response.json();
-        router.push({
-          pathname: '/result',
-          params: { metrics: JSON.stringify(jsonResponse.metrics), subjectId, fullName, age, gender }
-        });
-      } catch (e) {
-        console.error(e);
-        setFlowState('align_face');
-        Alert.alert("Network Error", "Lost connection to the Clinical Engine.");
+  const executeAnalysis = async (isCancelled: () => boolean, signal?: AbortSignal) => {
+    if (!cameraRef.current || isCancelled()) return;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.2,
+        base64: Platform.OS !== 'web',
+      });
+      if (!photo?.uri) {
+        throw new Error('Camera capture returned no image URI.');
       }
+      if (isCancelled()) return;
+      
+      const formData = new FormData();
+      formData.append('user_id', subjectId);
+      formData.append('full_name', fullName);
+      formData.append('age', age);
+      formData.append('gender', gender);
+      formData.append('ambient_lux', lux.toString());
+      formData.append('calibration_index', '1');
+      
+      if (Platform.OS === 'web') {
+        let blob;
+        if (photo.uri.startsWith('data:')) {
+          const parts = photo.uri.split(',');
+          const byteString = atob(parts[1]);
+          const mimeString = parts[0].split(':')[1].split(';')[0];
+          const ab = new ArrayBuffer(byteString.length);
+          const ia = new Uint8Array(ab);
+          for (let i = 0; i < byteString.length; i++) {
+            ia[i] = byteString.charCodeAt(i);
+          }
+          blob = new Blob([ab], {type: mimeString});
+        } else {
+          blob = await new Promise<Blob>((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.onload = () => resolve(xhr.response);
+            xhr.onerror = () => reject(new Error('Failed to fetch blob'));
+            xhr.responseType = 'blob';
+            xhr.open('GET', photo.uri, true);
+            xhr.send(null);
+          });
+        }
+        formData.append('image_payload', blob, 'photo.jpg');
+      } else {
+        if (photo.base64) {
+          formData.append('image_base64', photo.base64);
+        } else {
+          const filename = photo.uri.split('/').pop() || 'photo.jpg';
+          const match = /\.(\w+)$/.exec(filename);
+          const type = match ? `image/${match[1]}` : `image/jpeg`;
+          formData.append('image_payload', { uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri, name: filename, type } as any);
+        }
+      }
+
+      if (isCancelled()) return;
+
+      const backendHost = 'https://visage-backend.onrender.com';
+      const response = await fetch(`${backendHost}/api/v2/analyze/facial_feature_set`, {
+        method: 'POST',
+        body: formData,
+        headers: { 'Accept': 'application/json', 'Bypass-Tunnel-Reminder': 'true' },
+        signal,
+      });
+
+      if (isCancelled()) return;
+
+      if (!response.ok) {
+        setFlowState('align_face');
+        Alert.alert("Analysis Failed", "Engine could not validate biometric markers.");
+        return;
+      }
+      
+      const jsonResponse = await response.json();
+      if (isCancelled()) return;
+
+      router.push({
+        pathname: '/result',
+        params: { metrics: JSON.stringify(jsonResponse.metrics), subjectId, fullName, age, gender }
+      });
+    } catch (e: any) {
+      if (e?.name === 'AbortError' || isCancelled()) return;
+      console.error(e);
+      setFlowState('align_face');
+      Alert.alert("Network Error", "Lost connection to the Clinical Engine.");
     }
   };
 
