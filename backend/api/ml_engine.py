@@ -28,6 +28,8 @@ def distance(p1, p2):
     return math.hypot(p1.x - p2.x, p1.y - p2.y)
 
 def validate_face_fast(image_bytes: bytes) -> dict:
+    if not image_bytes:
+        return {"face_detected": False, "face_centered": False, "forehead_visible": False}
     nparr = np.frombuffer(image_bytes, np.uint8)
     image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     
@@ -65,14 +67,16 @@ def validate_face_fast(image_bytes: bytes) -> dict:
         "face_centered": face_centered,
         "forehead_visible": forehead_visible,
         "face_box": {
-            "x": x_min,
-            "y": y_min,
-            "width": x_max - x_min,
-            "height": y_max - y_min
+            "x": float(x_min),
+            "y": float(y_min),
+            "width": float(x_max - x_min),
+            "height": float(y_max - y_min)
         }
     }
 
 def process_image(image_bytes: bytes):
+    if not image_bytes:
+        raise ValueError("Empty image payload.")
     nparr = np.frombuffer(image_bytes, np.uint8)
     image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if image is None: raise ValueError("Invalid image format.")

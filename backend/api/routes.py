@@ -1,8 +1,10 @@
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from typing import Optional
 import datetime
 import base64
+import uuid
 
 router = APIRouter()
 
@@ -40,10 +42,17 @@ from api.ml_engine import process_image, validate_face_fast
 import traceback
 from database import insert_scan, get_all_scans, get_scan_by_user_id
 
+class FaceBox(BaseModel):
+    x: float
+    y: float
+    width: float
+    height: float
+
 class ValidationResponse(BaseModel):
     face_detected: bool
     face_centered: bool
     forehead_visible: bool
+    face_box: Optional[FaceBox] = None
 
 @router.post("/analyze/validate_face", response_model=ValidationResponse)
 async def validate_face(
@@ -68,27 +77,34 @@ async def analyze_facial_features(
     image_base64: str = Form(None)
 ):
     try:
+        clean_user_id = user_id.strip()
+        if not clean_user_id:
+            raise ValueError("user_id cannot be empty.")
+
         # Resolve image bytes from base64 or file upload
         if image_base64:
             # Strip data URI prefix if present
             if "," in image_base64:
-                image_base64 = image_base64.split(",")[1]
-            image_bytes = base64.b64decode(image_base64)
+                image_base64 = image_base64.split(",", 1)[1]
+            image_bytes = base64.b64decode(image_base64.strip(), validate=True)
         elif image_payload:
             image_bytes = await image_payload.read()
         else:
             raise ValueError("No image payload provided.")
+
+        if not image_bytes:
+            raise ValueError("Empty image payload.")
         
         # Process the image with MediaPipe 100-Point mapping
         ml_results = await run_in_threadpool(process_image, image_bytes)
         
         # Save to database for Admin Portal
-        await run_in_threadpool(insert_scan, user_id, full_name, age, gender, image_bytes, ml_results)
+        await run_in_threadpool(insert_scan, clean_user_id, full_name, age, gender, image_bytes, ml_results)
         
         return AnalysisResponse(
             status="success",
-            timestamp=datetime.datetime.utcnow().isoformat() + "Z",
-            analysis_id=f"req-{user_id[:5]}-ml",
+            timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+            analysis_id=f"req-{clean_user_id[:5]}-{uuid.uuid4().hex[:8]}",
             metrics=Metrics(**ml_results)
         )
     except ValueError as ve:
