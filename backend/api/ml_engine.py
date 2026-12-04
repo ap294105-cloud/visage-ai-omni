@@ -3,6 +3,7 @@ import numpy as np
 import math
 import mediapipe as mp
 import os
+import threading
 
 # Initialize MediaPipe Face Landmarker using Tasks API
 BaseOptions = mp.tasks.BaseOptions
@@ -17,6 +18,11 @@ options = FaceLandmarkerOptions(
     num_faces=1
 )
 face_landmarker = FaceLandmarker.create_from_options(options)
+_landmarker_lock = threading.Lock()
+
+def _detect_landmarks(mp_image):
+    with _landmarker_lock:
+        return face_landmarker.detect(mp_image)
 
 def distance(p1, p2):
     return math.hypot(p1.x - p2.x, p1.y - p2.y)
@@ -30,7 +36,7 @@ def validate_face_fast(image_bytes: bytes) -> dict:
         
     image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
-    results = face_landmarker.detect(mp_image)
+    results = _detect_landmarks(mp_image)
     
     if not results.face_landmarks:
         return {"face_detected": False, "face_centered": False, "forehead_visible": False}
@@ -75,7 +81,7 @@ def process_image(image_bytes: bytes):
     ih, iw, _ = image.shape
     
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
-    results = face_landmarker.detect(mp_image)
+    results = _detect_landmarks(mp_image)
     if not results.face_landmarks: raise ValueError("NO_FACE_DETECTED")
     landmarks = results.face_landmarks[0]
     

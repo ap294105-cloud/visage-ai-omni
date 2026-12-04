@@ -1,4 +1,5 @@
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 import datetime
 import base64
@@ -50,7 +51,7 @@ async def validate_face(
 ):
     try:
         image_bytes = await image_payload.read()
-        res = validate_face_fast(image_bytes)
+        res = await run_in_threadpool(validate_face_fast, image_bytes)
         return ValidationResponse(**res)
     except Exception as e:
         return ValidationResponse(face_detected=False, face_centered=False, forehead_visible=False)
@@ -79,10 +80,10 @@ async def analyze_facial_features(
             raise ValueError("No image payload provided.")
         
         # Process the image with MediaPipe 100-Point mapping
-        ml_results = process_image(image_bytes)
+        ml_results = await run_in_threadpool(process_image, image_bytes)
         
         # Save to database for Admin Portal
-        insert_scan(user_id, full_name, age, gender, image_bytes, ml_results)
+        await run_in_threadpool(insert_scan, user_id, full_name, age, gender, image_bytes, ml_results)
         
         return AnalysisResponse(
             status="success",
@@ -100,7 +101,7 @@ async def analyze_facial_features(
         raise HTTPException(status_code=500, detail="Internal AI Engine Error")
 
 @router.get("/admin/records")
-async def fetch_admin_records():
+def fetch_admin_records():
     try:
         records = get_all_scans()
         return {"status": "success", "count": len(records), "data": records}
@@ -109,7 +110,7 @@ async def fetch_admin_records():
         raise HTTPException(status_code=500, detail="Failed to fetch records")
 
 @router.get("/admin/record/{user_id}")
-async def fetch_single_record(user_id: str):
+def fetch_single_record(user_id: str):
     try:
         record = get_scan_by_user_id(user_id)
         if not record:
