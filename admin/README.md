@@ -1,16 +1,32 @@
-# React + Vite
+# Visage AI Admin Console
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Web landing page and operations dashboard for the Visage AI contactless biometric platform, built with React 19, Vite, Tailwind CSS v4, Recharts, and Lucide icons.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Platform Landing View**: Product overview, 5-stream biometric summary, and direct links to the facial scan flow and FastAPI OpenAPI docs (`/docs`).
+- **Operations Console View**: KPI cards and interactive Recharts visualizations (`AreaChart` for API latency trace, stacked `BarChart` for consensus success rate).
 
-## React Compiler
+## Environment Variables
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Optional Vite environment variables (configure in `admin/.env` or your hosting provider):
 
-## Expanding the Oxlint configuration
+| Variable | Description | Default |
+| --- | --- | --- |
+| `VITE_SCANNER_URL` | Target URL for the **Scan Face** CTA | `https://visage-ai-omni.netlify.app/scan` |
+| `VITE_API_BASE_URL` | Base URL of the FastAPI backend (used for `/docs` link) | `https://visage-backend.onrender.com` |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Development
+
+```bash
+cd admin
+npm install
+npm run dev
+```
+
+## Available Scripts
+
+- `npm run dev` — Start the Vite development server with HMR.
+- `npm run build` — Build the production bundle to `admin/dist/`.
+- `npm run lint` — Run `oxlint` across the workspace.
+- `npm run preview` — Preview the production build locally.
