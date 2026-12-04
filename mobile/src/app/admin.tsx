@@ -206,8 +206,8 @@ export default function AdminDashboard() {
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>SKIN HEX</Text>
                     <View style={styles.hexBadge}>
-                      <View style={[styles.hexColor, { backgroundColor: r.dermal_health.true_skin_hex }]} />
-                      <Text style={styles.hexText}>{r.dermal_health.true_skin_hex}</Text>
+                      <View style={[styles.hexColor, { backgroundColor: r.dermal_health.skin_tone_hex }]} />
+                      <Text style={styles.hexText}>{r.dermal_health.skin_tone_hex}</Text>
                     </View>
                   </View>
 
