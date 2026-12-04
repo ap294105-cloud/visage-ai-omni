@@ -1,22 +1,35 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { StyleSheet, Text, View, SafeAreaView, ScrollView, Platform, TouchableOpacity } from 'react-native';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf/dist/jspdf.umd.min.js';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { StyleSheet, Text, View, SafeAreaView, ScrollView, Platform, TouchableOpacity, Alert } from 'react-native';
 import { GlassCard } from '../components/GlassCard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-function ResultMesh() {
-  const meshRef = useRef(null);
-  useFrame((state, delta) => {
-    if (meshRef.current) meshRef.current.rotation.y += delta * 0.3;
-  });
-  return (
-    <mesh ref={meshRef}>
-      <icosahedronGeometry args={[2.2, 4]} />
-      <meshBasicMaterial color="#5b53ff" wireframe opacity={0.4} transparent />
-    </mesh>
-  );
+let html2canvas: any = null;
+let jsPDF: any = null;
+let Canvas: any = null;
+let ResultMesh: React.ComponentType | null = null;
+
+if (Platform.OS === 'web') {
+  try {
+    html2canvas = require('html2canvas');
+    jsPDF = require('jspdf/dist/jspdf.umd.min.js').jsPDF;
+    const r3f = require('@react-three/fiber');
+    Canvas = r3f.Canvas;
+    const useFrame = r3f.useFrame;
+    ResultMesh = function ResultMesh() {
+      const meshRef = useRef<any>(null);
+      useFrame((_state: any, delta: number) => {
+        if (meshRef.current) meshRef.current.rotation.y += delta * 0.3;
+      });
+      return (
+        <mesh ref={meshRef}>
+          <icosahedronGeometry args={[2.2, 4]} />
+          <meshBasicMaterial color="#5b53ff" wireframe opacity={0.4} transparent />
+        </mesh>
+      );
+    };
+  } catch {
+    // Web-only 3D/PDF export dependencies unavailable
+  }
 }
 
 export default function ResultScreen() {
@@ -61,7 +74,10 @@ export default function ResultScreen() {
   }, [targetStress]);
 
   const exportPDF = async () => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || !html2canvas || !jsPDF) {
+      Alert.alert('Unavailable on Native', 'PDF report export is currently supported on the web app.');
+      return;
+    }
     const element = document.getElementById('capture-area');
     if (!element) return;
     try {
@@ -76,7 +92,10 @@ export default function ResultScreen() {
   };
 
   const shareImage = async () => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || !html2canvas) {
+      Alert.alert('Unavailable on Native', 'Report image sharing is currently supported on the web app.');
+      return;
+    }
     const element = document.getElementById('capture-area');
     if (!element) return;
     try {
@@ -111,7 +130,7 @@ export default function ResultScreen() {
   return (
     <SafeAreaView style={styles.container}>
       {/* 3D Wireframe background mapping - Web only */}
-      {Platform.OS === 'web' && (
+      {Platform.OS === 'web' && Canvas && ResultMesh && (
         <View style={styles.canvasContainer}>
           <Canvas>
             <ambientLight intensity={0.5} />
