@@ -7,6 +7,30 @@ import { BlurView } from 'expo-blur';
 
 type FlowState = 'camera_select' | 'align_face' | 'scanning';
 
+const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://visage-backend.onrender.com').replace(/\/+$/, '');
+
+async function webUriToBlob(uri: string): Promise<Blob> {
+  if (uri.startsWith('data:')) {
+    const parts = uri.split(',');
+    const byteString = atob(parts[1]);
+    const mimeString = parts[0].split(':')[1].split(';')[0];
+    const ab = new ArrayBuffer(byteString.length);
+    const ia = new Uint8Array(ab);
+    for (let i = 0; i < byteString.length; i++) {
+      ia[i] = byteString.charCodeAt(i);
+    }
+    return new Blob([ab], { type: mimeString });
+  }
+  return new Promise<Blob>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.onload = () => resolve(xhr.response);
+    xhr.onerror = () => reject(new Error('Failed to fetch blob'));
+    xhr.responseType = 'blob';
+    xhr.open('GET', uri, true);
+    xhr.send(null);
+  });
+}
+
 export default function CaptureScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [lux, setLux] = useState(500);
@@ -82,36 +106,13 @@ export default function CaptureScreen() {
       if (!cameraRef.current) return;
       try {
         const photo = await cameraRef.current.takePictureAsync({ quality: 0.1, base64: false });
+        if (!photo?.uri || !isMounted) return;
+
         const formData = new FormData();
+        const blob = await webUriToBlob(photo.uri);
+        formData.append('image_payload', blob, 'val.jpg');
         
-        if (Platform.OS === 'web') {
-          let blob;
-          if (photo.uri.startsWith('data:')) {
-            const parts = photo.uri.split(',');
-            const byteString = atob(parts[1]);
-            const mimeString = parts[0].split(':')[1].split(';')[0];
-            const ab = new ArrayBuffer(byteString.length);
-            const ia = new Uint8Array(ab);
-            for (let i = 0; i < byteString.length; i++) { ia[i] = byteString.charCodeAt(i); }
-            blob = new Blob([ab], {type: mimeString});
-          } else {
-            blob = await new Promise<Blob>((resolve, reject) => {
-              const xhr = new XMLHttpRequest();
-              xhr.onload = () => resolve(xhr.response);
-              xhr.onerror = () => reject(new Error('fetch failed'));
-              xhr.responseType = 'blob';
-              xhr.open('GET', photo.uri, true);
-              xhr.send(null);
-            });
-          }
-          formData.append('image_payload', blob, 'val.jpg');
-        } else {
-          const filename = photo.uri.split('/').pop() || 'val.jpg';
-          formData.append('image_payload', { uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri, name: filename, type: 'image/jpeg' } as any);
-        }
-        
-        const backendHost = 'https://visage-backend.onrender.com';
-        const response = await fetch(`${backendHost}/api/v2/analyze/validate_face`, {
+        const response = await fetch(`${API_BASE}/api/v2/analyze/validate_face`, {
           method: 'POST',
           body: formData,
           headers: { 'Bypass-Tunnel-Reminder': 'true' }
@@ -205,27 +206,7 @@ export default function CaptureScreen() {
       formData.append('calibration_index', '1');
       
       if (Platform.OS === 'web') {
-        let blob;
-        if (photo.uri.startsWith('data:')) {
-          const parts = photo.uri.split(',');
-          const byteString = atob(parts[1]);
-          const mimeString = parts[0].split(':')[1].split(';')[0];
-          const ab = new ArrayBuffer(byteString.length);
-          const ia = new Uint8Array(ab);
-          for (let i = 0; i < byteString.length; i++) {
-            ia[i] = byteString.charCodeAt(i);
-          }
-          blob = new Blob([ab], {type: mimeString});
-        } else {
-          blob = await new Promise<Blob>((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.onload = () => resolve(xhr.response);
-            xhr.onerror = () => reject(new Error('Failed to fetch blob'));
-            xhr.responseType = 'blob';
-            xhr.open('GET', photo.uri, true);
-            xhr.send(null);
-          });
-        }
+        const blob = await webUriToBlob(photo.uri);
         formData.append('image_payload', blob, 'photo.jpg');
       } else {
         if (photo.base64) {
@@ -240,8 +221,7 @@ export default function CaptureScreen() {
 
       if (isCancelled()) return;
 
-      const backendHost = 'https://visage-backend.onrender.com';
-      const response = await fetch(`${backendHost}/api/v2/analyze/facial_feature_set`, {
+      const response = await fetch(`${API_BASE}/api/v2/analyze/facial_feature_set`, {
         method: 'POST',
         body: formData,
         headers: { 'Accept': 'application/json', 'Bypass-Tunnel-Reminder': 'true' },
