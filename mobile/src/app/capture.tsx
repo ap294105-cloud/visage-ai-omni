@@ -9,7 +9,8 @@ type FlowState = 'camera_select' | 'align_face' | 'scanning';
 
 export default function CaptureScreen() {
   const [permission, requestPermission] = useCameraPermissions();
-  const [lux, setLux] = useState(Platform.OS === 'web' ? 500 : 0);
+  const [lux, setLux] = useState(500);
+  const [hasLightSensor, setHasLightSensor] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const isMountedRef = useRef(true);
   const router = useRouter();
@@ -31,24 +32,31 @@ export default function CaptureScreen() {
   const scannerAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (Platform.OS === 'web') return; 
+    if (Platform.OS === 'web') return;
+    let mounted = true;
     let subscription: any;
     const initSensor = async () => {
-      const available = await LightSensor.isAvailableAsync();
-      if (available) {
-        LightSensor.setUpdateInterval(500);
-        subscription = LightSensor.addListener(data => {
-          setLux(data.illuminance);
-        });
+      try {
+        const available = await LightSensor.isAvailableAsync();
+        if (available && mounted) {
+          setHasLightSensor(true);
+          LightSensor.setUpdateInterval(500);
+          subscription = LightSensor.addListener(data => {
+            setLux(data.illuminance);
+          });
+        }
+      } catch {
+        // Fallback to default ambient lux if LightSensor is unavailable
       }
     };
     initSensor();
     return () => {
+      mounted = false;
       if (subscription) subscription.remove();
     };
   }, []);
 
-  const isLightingGood = Platform.OS === 'web' ? (lux > 150 && lux < 10000) : true;
+  const isLightingGood = hasLightSensor ? (lux > 100 && lux < 15000) : true;
   const [isFaceCentered, setIsFaceCentered] = useState(Platform.OS !== 'web');
   const [isForeheadVisible, setIsForeheadVisible] = useState(Platform.OS !== 'web');
   const isReady = isFaceCentered && isForeheadVisible && isLightingGood;
@@ -266,12 +274,15 @@ export default function CaptureScreen() {
   if (!permission) return <View style={styles.container} />;
   if (!permission.granted) {
     return (
-      <View style={styles.container}>
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
         <Text style={{ color: '#888', textAlign: 'center', letterSpacing: 1 }}>SYSTEM ACCESS REQUIRED</Text>
-        <TouchableOpacity onPress={requestPermission} style={{ marginTop: 20 }}>
+        <TouchableOpacity onPress={requestPermission} style={{ marginTop: 20, paddingVertical: 10, paddingHorizontal: 20 }}>
           <Text style={{ color: '#fff', letterSpacing: 2, fontSize: 12 }}>AUTHORIZE CAMERA</Text>
         </TouchableOpacity>
-      </View>
+        <TouchableOpacity onPress={() => router.replace('/scan')} style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 20 }}>
+          <Text style={{ color: '#666', letterSpacing: 1.5, fontSize: 11 }}>RETURN TO INTAKE</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
     );
   }
 
