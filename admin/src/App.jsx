@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, AreaChart, Area } from 'recharts';
 import { Activity, Users, CheckCircle, AlertTriangle, ShieldCheck, Sparkles, Zap, ArrowRight, Camera, Cpu, ExternalLink } from 'lucide-react';
 
+const SCANNER_URL = import.meta.env.VITE_SCANNER_URL || 'https://visage-ai-omni.netlify.app/scan';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://visage-backend.onrender.com').replace(/\/+$/, '');
+
 const latencyData = [
   { time: '10:00', latency: 120 },
   { time: '10:05', latency: 135 },
@@ -30,22 +33,27 @@ export default function App() {
       {/* Premium Header */}
       <nav className="border-b border-[#dac5a7]/10 bg-black/80 backdrop-blur-md sticky top-0 z-50 px-6 py-4">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('landing')}>
+          <button
+            type="button"
+            className="flex items-center space-x-3 cursor-pointer bg-transparent border-0 p-0 text-left"
+            onClick={() => setActiveTab('landing')}
+          >
             <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-brand-500 to-indigo-400 flex items-center justify-center shadow-lg shadow-brand-500/20">
               <Sparkles className="w-5 h-5 text-white animate-pulse" />
             </div>
             <span className="font-outfit text-2xl font-bold tracking-wider text-white">VISAGE<span className="text-brand-500">AI</span></span>
-          </div>
+          </button>
           
           <div className="flex items-center space-x-6">
             <button 
+              type="button"
               onClick={() => setActiveTab(activeTab === 'landing' ? 'dashboard' : 'landing')}
               className="text-sm font-medium hover:text-white transition-colors duration-200"
             >
               {activeTab === 'landing' ? 'Console Operations' : 'Back to Platform'}
             </button>
             <a 
-              href="http://localhost:8081" 
+              href={SCANNER_URL} 
               target="_blank" 
               rel="noreferrer"
               className="px-4 py-2 rounded-lg bg-brand-500 text-white font-medium text-sm hover:bg-brand-600 transition-all duration-200 shadow-lg shadow-brand-500/25 hover:shadow-brand-500/40 flex items-center space-x-2"
@@ -108,6 +116,7 @@ export default function App() {
               {/* CTA Group */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-6">
                 <button 
+                  type="button"
                   onClick={() => setActiveTab('dashboard')}
                   className="px-8 py-4 rounded-lg bg-brand-500 text-white font-semibold text-base hover:bg-brand-600 transition-all duration-200 shadow-xl shadow-brand-500/25 hover:shadow-brand-500/45 flex items-center justify-center space-x-3 group"
                 >
@@ -115,7 +124,7 @@ export default function App() {
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </button>
                 <a 
-                  href="http://localhost:8000/docs" 
+                  href={`${API_BASE_URL}/docs`} 
                   target="_blank" 
                   rel="noreferrer"
                   className="px-8 py-4 rounded-lg bg-white/5 border border-white/10 text-white font-semibold text-base hover:bg-white/10 hover:border-white/20 transition-all duration-200 flex items-center justify-center space-x-2"
@@ -202,6 +211,7 @@ export default function App() {
               <p className="text-slate-400 mt-1">Real-time Visage AI analytics and endpoint metrics</p>
             </div>
             <button 
+              type="button"
               onClick={() => setActiveTab('landing')}
               className="text-sm px-4 py-2 rounded-lg bg-zinc-900 border border-white/10 hover:bg-white/5 transition-colors"
             >
