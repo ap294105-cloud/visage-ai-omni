@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, Dimensions } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, Dimensions, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 
 // Conditionally import Three.js components only on web
@@ -84,9 +84,9 @@ const SECURITY_FEATURES = [
 export default function LandingPage() {
   const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
-  const [showDemo, setShowDemo] = useState(false);
-
-  const howItWorksRef = useRef<View>(null);
+  const { width, height } = useWindowDimensions();
+  const responsiveMobile = width < 768;
+  const [howItWorksY, setHowItWorksY] = useState<number | null>(null);
 
   // Inject smooth scroll CSS on web
   useEffect(() => {
@@ -119,10 +119,8 @@ export default function LandingPage() {
   }, []);
 
   const scrollToSection = () => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const heroHeight = window.innerHeight;
-      scrollRef.current?.scrollTo({ y: heroHeight, animated: true });
-    }
+    const targetY = howItWorksY ?? (Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerHeight : height);
+    scrollRef.current?.scrollTo({ y: targetY, animated: true });
   };
 
   return (
@@ -133,7 +131,7 @@ export default function LandingPage() {
       showsVerticalScrollIndicator={false}
     >
       {/* ══════════ HERO SECTION ══════════ */}
-      <View style={styles.heroContainer}>
+      <View style={[styles.heroContainer, Platform.OS !== 'web' && { height }]}>
         {/* 3D Canvas Background (Web only) */}
         {Platform.OS === 'web' && Canvas && (
           <View style={styles.canvasWrapper}>
@@ -165,13 +163,13 @@ export default function LandingPage() {
             </View>
 
             {/* Main Title */}
-            <Text style={styles.heroTitle}>VISAGE AI</Text>
-            <Text style={styles.heroSubtitle}>
+            <Text style={[styles.heroTitle, { fontSize: responsiveMobile ? 52 : 80 }]}>VISAGE AI</Text>
+            <Text style={[styles.heroSubtitle, { fontSize: responsiveMobile ? 16 : 20, lineHeight: responsiveMobile ? 24 : 32 }]}>
               Next-Generation Contactless{'\n'}Biometric Intelligence
             </Text>
 
             {/* CTA Buttons */}
-            <View style={styles.buttonRow}>
+            <View style={[styles.buttonRow, { flexDirection: responsiveMobile ? 'column' : 'row' }]}>
               <TouchableOpacity
                 style={styles.primaryBtn}
                 onPress={() => router.push('/scan')}
@@ -202,7 +200,10 @@ export default function LandingPage() {
       </View>
 
       {/* ══════════ HOW IT WORKS ══════════ */}
-      <View style={styles.section}>
+      <View
+        style={styles.section}
+        onLayout={(e) => setHowItWorksY(e.nativeEvent.layout.y)}
+      >
         <View style={styles.sectionInner}>
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>THE SCIENCE</Text>
@@ -319,25 +320,6 @@ export default function LandingPage() {
         <Text style={styles.footerAttribution}>A PRODUCT BY ADITYA PANDEY</Text>
         <Text style={styles.footerCopyright}>© 2026 Visage AI. All rights reserved.</Text>
       </View>
-
-      {/* ══════════ REQUEST DEMO MODAL ══════════ */}
-      {showDemo && (
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Request a Demo</Text>
-            <Text style={styles.modalText}>
-              Interested in integrating Visage AI into your clinical workflow?
-              {'\n\n'}Contact us at: demo@visage-ai.com
-            </Text>
-            <TouchableOpacity
-              style={styles.modalClose}
-              onPress={() => setShowDemo(false)}
-            >
-              <Text style={styles.modalCloseText}>CLOSE</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
     </ScrollView>
   );
 }
@@ -766,55 +748,5 @@ const styles = StyleSheet.create({
   footerCopyright: {
     color: 'rgba(255, 255, 255, 0.15)',
     fontSize: 11,
-  },
-
-  // ── Modal ───────────────────────────────
-  modalOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.8)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 100,
-  },
-  modalCard: {
-    backgroundColor: '#0f0f1a',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.3)',
-    borderRadius: 20,
-    padding: 40,
-    maxWidth: 440,
-    width: '90%',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    color: '#ffffff',
-    fontSize: 24,
-    fontWeight: '800',
-    marginBottom: 16,
-  },
-  modalText: {
-    color: 'rgba(255, 255, 255, 0.5)',
-    fontSize: 14,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginBottom: 28,
-  },
-  modalClose: {
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    borderRadius: 50,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.4)',
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
-  },
-  modalCloseText: {
-    color: '#a78bfa',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 2,
   },
 });
