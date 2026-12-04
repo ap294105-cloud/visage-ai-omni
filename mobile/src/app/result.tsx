@@ -44,29 +44,45 @@ export default function ResultScreen() {
   const [stressScore, setStressScore] = useState(0);
   
   // Parse passed metrics or use mock defaults if navigated to directly
-  let metrics = {
+  const defaultMetrics = {
     vitals_ai: { heart_rate: 72.0, hrv: 64.2, breathing_rate: 14.5, blood_pressure: "118/76", stress_index: 24.1 },
     empathic_ai: { dominant_emotion: "Empathetic", vocal_tone_stress: 21.0, sentiment_score: 82.5, trust_index: 89.2 },
     dermal_health: { skin_tone_hex: '#8D5524', fitzpatrick_type: 'IV', melanin_index: 45.2 }
   };
+
+  let metrics = defaultMetrics;
   
   if (params.metrics) {
     try {
-      metrics = JSON.parse(params.metrics as string);
+      const parsed = JSON.parse(params.metrics as string);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        metrics = {
+          vitals_ai: { ...defaultMetrics.vitals_ai, ...(parsed.vitals_ai || {}) },
+          empathic_ai: { ...defaultMetrics.empathic_ai, ...(parsed.empathic_ai || {}) },
+          dermal_health: { ...defaultMetrics.dermal_health, ...(parsed.dermal_health || {}) },
+        };
+      }
     } catch (e) {
       console.error("Failed to parse local search metrics:", e);
     }
   }
 
-  const targetStress = metrics.vitals_ai.stress_index;
+  const rawStress = Number(metrics.vitals_ai?.stress_index);
+  const targetStress = Number.isFinite(rawStress) ? Math.min(100, Math.max(0, rawStress)) : 0;
 
   useEffect(() => {
+    if (targetStress <= 0) {
+      setStressScore(0);
+      return;
+    }
     let current = 0;
     const interval = setInterval(() => {
       current += (targetStress / 40); // animate over ~800ms
       if (current >= targetStress) {
         current = targetStress;
         clearInterval(interval);
+        setStressScore(Math.round(targetStress));
+        return;
       }
       setStressScore(Math.floor(current));
     }, 20);
@@ -106,7 +122,7 @@ export default function ResultScreen() {
         const res = await fetch(imgData);
         const blob = await res.blob();
         const file = new File([blob], 'Visage_Report.jpg', { type: 'image/jpeg' });
-        if (navigator.share && navigator.canShare({ files: [file] })) {
+        if (navigator.share && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
           await navigator.share({
             title: 'Visage Biometric Report',
             text: 'Clinical Data Extraction',
@@ -141,7 +157,10 @@ export default function ResultScreen() {
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {fromAdmin && (
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.push('/admin')}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin'))}
+          >
             <Text style={styles.backBtnText}>← RETURN TO ADMIN PORTAL</Text>
           </TouchableOpacity>
         )}
