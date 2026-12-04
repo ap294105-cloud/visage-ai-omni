@@ -4,6 +4,8 @@ import { useRouter } from 'expo-router';
 
 const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://visage-backend.onrender.com').replace(/\/+$/, '');
 const API_URL = `${API_BASE}/api/v2/admin/records`;
+const ADMIN_ID = process.env.EXPO_PUBLIC_ADMIN_ID;
+const ADMIN_PASSWORD = process.env.EXPO_PUBLIC_ADMIN_PASSWORD;
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -46,7 +48,11 @@ export default function AdminDashboard() {
   }, []);
 
   const handleLogin = () => {
-    if (inputId === '260100204916' && inputPass === 'Ad@080908') {
+    if (!ADMIN_ID || !ADMIN_PASSWORD) {
+      setLoginError('ADMIN CREDENTIALS NOT CONFIGURED');
+      return;
+    }
+    if (inputId.trim() === ADMIN_ID && inputPass === ADMIN_PASSWORD) {
       setIsLoggedIn(true);
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         try {
