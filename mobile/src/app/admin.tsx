@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, SafeAreaView, ScrollView, Image, ActivityIndicator, TouchableOpacity, TextInput, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 
-// Make sure to replace with your actual machine IP if testing on a physical device
-const API_URL = 'http://localhost:8000/api/v2/admin/records';
+const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://visage-backend.onrender.com').replace(/\/+$/, '');
+const API_URL = `${API_BASE}/api/v2/admin/records`;
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -12,14 +12,16 @@ export default function AdminDashboard() {
   const [inputPass, setInputPass] = useState('');
   const [loginError, setLoginError] = useState('');
   const [records, setRecords] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const fetchRecords = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(API_URL);
+      const res = await fetch(API_URL, {
+        headers: { 'Bypass-Tunnel-Reminder': 'true' }
+      });
       if (!res.ok) throw new Error('Failed to fetch admin records');
       const json = await res.json();
       setRecords(json.data || []);
@@ -31,10 +33,14 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      const stored = localStorage.getItem('adminLoggedIn');
-      if (stored === 'true') {
-        setIsLoggedIn(true);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const stored = window.localStorage.getItem('adminLoggedIn');
+        if (stored === 'true') {
+          setIsLoggedIn(true);
+        }
+      } catch {
+        // Ignore storage errors in restricted browsing contexts
       }
     }
   }, []);
@@ -42,11 +48,14 @@ export default function AdminDashboard() {
   const handleLogin = () => {
     if (inputId === '260100204916' && inputPass === 'Ad@080908') {
       setIsLoggedIn(true);
-      if (Platform.OS === 'web') {
-        localStorage.setItem('adminLoggedIn', 'true');
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('adminLoggedIn', 'true');
+        } catch {
+          // Ignore storage errors in restricted browsing contexts
+        }
       }
       setLoginError('');
-      fetchRecords();
     } else {
       setLoginError('INVALID CREDENTIALS');
     }
@@ -54,8 +63,12 @@ export default function AdminDashboard() {
 
   const handleLogout = () => {
     setIsLoggedIn(false);
-    if (Platform.OS === 'web') {
-      localStorage.removeItem('adminLoggedIn');
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem('adminLoggedIn');
+      } catch {
+        // Ignore storage errors in restricted browsing contexts
+      }
     }
   };
 
