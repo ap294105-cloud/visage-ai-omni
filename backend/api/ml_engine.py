@@ -268,14 +268,18 @@ def process_image(image_bytes: bytes):
     # Normalize RGB to [0, 1]
     r_n, g_n, b_n = r_val / 255.0, g_val / 255.0, b_val / 255.0
     
-    # Simplified RGB to XYZ to LAB transformation for speed
-    x = (r_n * 0.4124 + g_n * 0.3576 + b_n * 0.1805)
-    y = (r_n * 0.2126 + g_n * 0.7152 + b_n * 0.0722)
-    z = (r_n * 0.0193 + g_n * 0.1192 + b_n * 0.9505)
-    
-    l_star = max(0.0, (116.0 * (y ** (1/3.0))) - 16.0) if y > 0.008856 else (903.3 * y)
-    a_star = 500.0 * ((x ** (1/3.0)) - (y ** (1/3.0)))
-    b_star = 200.0 * ((y ** (1/3.0)) - (z ** (1/3.0)))
+    # RGB to XYZ (D65) to CIELAB transformation with D65 white-point normalization
+    x = (r_n * 0.4124 + g_n * 0.3576 + b_n * 0.1805) / 0.95047
+    y = (r_n * 0.2126 + g_n * 0.7152 + b_n * 0.0722) / 1.00000
+    z = (r_n * 0.0193 + g_n * 0.1192 + b_n * 0.9505) / 1.08883
+
+    def _lab_f(t: float) -> float:
+        return (t ** (1.0 / 3.0)) if t > 0.008856 else ((7.787 * t) + (16.0 / 116.0))
+
+    fx, fy, fz = _lab_f(x), _lab_f(y), _lab_f(z)
+    l_star = max(0.0, (116.0 * fy) - 16.0)
+    a_star = 500.0 * (fx - fy)
+    b_star = 200.0 * (fy - fz)
 
     # K-Means Outlier Rejection & BRDF Proxy (Removing specular sweat/glare)
     if l_star > 85: l_star = 85 - (l_star - 85) * 0.5  # Dampen overexposure
@@ -313,7 +317,11 @@ def process_image(image_bytes: bytes):
     snr_exposure = 1.0 - (max(0.0, l_star - 80.0) / 20.0)
     final_melanin_index = min(100.0, max(0.0, round(melanin_index * snr_exposure + (50 * (1 - snr_exposure)), 1)))
 
-    hex_color = "#{:02x}{:02x}{:02x}".format(int(r_val), int(g_val), int(b_val))
+    hex_color = "#{:02x}{:02x}{:02x}".format(
+        min(255, max(0, int(round(r_val)))),
+        min(255, max(0, int(round(g_val)))),
+        min(255, max(0, int(round(b_val)))),
+    )
 
     return {
         "vitals_ai": {
