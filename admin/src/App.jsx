@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, AreaChart, Area } from 'recharts';
-import { Activity, Users, CheckCircle, AlertTriangle, ShieldCheck, Sparkles, Zap, ArrowRight, Camera, Cpu, Settings, ExternalLink } from 'lucide-react';
+import { XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, AreaChart, Area } from 'recharts';
+import { Activity, Users, CheckCircle, AlertTriangle, ShieldCheck, Sparkles, Zap, ArrowRight, Camera, Cpu, ExternalLink } from 'lucide-react';
 
 const latencyData = [
   { time: '10:00', latency: 120 },
