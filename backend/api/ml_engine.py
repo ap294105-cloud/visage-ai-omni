@@ -12,6 +12,8 @@ FaceLandmarkerOptions = mp.tasks.vision.FaceLandmarkerOptions
 VisionRunningMode = mp.tasks.vision.RunningMode
 
 model_path = os.path.join(os.path.dirname(__file__), '..', 'face_landmarker.task')
+if not os.path.isfile(model_path):
+    raise FileNotFoundError(f"MediaPipe FaceLandmarker model not found at: {model_path}")
 options = FaceLandmarkerOptions(
     base_options=BaseOptions(model_asset_path=model_path),
     running_mode=VisionRunningMode.IMAGE,
@@ -33,7 +35,7 @@ def validate_face_fast(image_bytes: bytes) -> dict:
     nparr = np.frombuffer(image_bytes, np.uint8)
     image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     
-    if image is None:
+    if image is None or image.size == 0 or image.shape[0] < 16 or image.shape[1] < 16:
         return {"face_detected": False, "face_centered": False, "forehead_visible": False}
         
     image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -79,7 +81,10 @@ def process_image(image_bytes: bytes):
         raise ValueError("Empty image payload.")
     nparr = np.frombuffer(image_bytes, np.uint8)
     image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-    if image is None: raise ValueError("Invalid image format.")
+    if image is None or image.size == 0:
+        raise ValueError("Invalid image format.")
+    if image.shape[0] < 16 or image.shape[1] < 16:
+        raise ValueError("Image resolution too small for facial landmark detection.")
         
     image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     ih, iw, _ = image.shape
