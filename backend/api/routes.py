@@ -1,11 +1,18 @@
+import base64
+import datetime
+import logging
+import math
+import uuid
+from typing import Optional
+
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from typing import Optional
-import datetime
-import base64
-import uuid
 
+from api.ml_engine import process_image, validate_face_fast
+from database import insert_scan, get_all_scans, get_scan_by_user_id
+
+logger = logging.getLogger("visage.routes")
 router = APIRouter()
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_BASE64_CHARS = (MAX_IMAGE_BYTES * 4 // 3) + 64
@@ -47,10 +54,6 @@ class AnalysisResponse(BaseModel):
     analysis_id: str
     metrics: Metrics
 
-from api.ml_engine import process_image, validate_face_fast
-import traceback
-from database import insert_scan, get_all_scans, get_scan_by_user_id
-
 class FaceBox(BaseModel):
     x: float
     y: float
@@ -76,6 +79,7 @@ async def validate_face(
     except HTTPException:
         raise
     except Exception:
+        logger.exception("Face validation failed")
         return ValidationResponse(face_detected=False, face_centered=False, forehead_visible=False)
 
 @router.post("/analyze/facial_feature_set", response_model=AnalysisResponse)
@@ -91,8 +95,16 @@ async def analyze_facial_features(
 ):
     try:
         clean_user_id = user_id.strip()
-        if not clean_user_id:
-            raise ValueError("user_id cannot be empty.")
+        if not clean_user_id or len(clean_user_id) > 128:
+            raise ValueError("user_id must be between 1 and 128 characters.")
+        if not math.isfinite(ambient_lux) or ambient_lux < 0:
+            raise ValueError("ambient_lux must be a finite non-negative number.")
+        if calibration_index < 0:
+            raise ValueError("calibration_index must be non-negative.")
+
+        clean_full_name = full_name.strip()[:120] or "Unknown"
+        clean_age = age.strip()[:16] or "Unknown"
+        clean_gender = gender.strip()[:32] or "Unknown"
 
         # Resolve image bytes from base64 or file upload
         if image_base64 and image_base64.strip():
@@ -116,7 +128,7 @@ async def analyze_facial_features(
         ml_results = await run_in_threadpool(process_image, image_bytes)
         
         # Save to database for Admin Portal
-        await run_in_threadpool(insert_scan, clean_user_id, full_name, age, gender, image_bytes, ml_results)
+        await run_in_threadpool(insert_scan, clean_user_id, clean_full_name, clean_age, clean_gender, image_bytes, ml_results)
         
         return AnalysisResponse(
             status="success",
@@ -129,10 +141,8 @@ async def analyze_facial_features(
     except ValueError as ve:
         # Catch specific ML engine validation errors (NO_FACE_DETECTED, etc.)
         raise HTTPException(status_code=400, detail=str(ve))
-    except Exception as e:
-        print(f"ML Engine Error: {e}")
-        traceback.print_exc()
-        
+    except Exception:
+        logger.exception("ML Engine Error")
         raise HTTPException(status_code=500, detail="Internal AI Engine Error")
 
 @router.get("/admin/records")
@@ -143,19 +153,22 @@ def fetch_admin_records(
     try:
         records = get_all_scans(limit=limit, offset=offset)
         return {"status": "success", "count": len(records), "data": records}
-    except Exception as e:
-        print(f"DB Error: {e}")
+    except Exception:
+        logger.exception("DB Error fetching admin records")
         raise HTTPException(status_code=500, detail="Failed to fetch records")
 
 @router.get("/admin/record/{user_id}")
 def fetch_single_record(user_id: str):
+    clean_user_id = user_id.strip()
+    if not clean_user_id:
+        raise HTTPException(status_code=400, detail="user_id cannot be empty")
     try:
-        record = get_scan_by_user_id(user_id)
+        record = get_scan_by_user_id(clean_user_id)
         if not record:
             raise HTTPException(status_code=404, detail="Scan not found")
         return {"status": "success", "data": record}
     except HTTPException:
         raise
-    except Exception as e:
-        print(f"DB Error: {e}")
+    except Exception:
+        logger.exception("DB Error fetching single record")
         raise HTTPException(status_code=500, detail="Failed to fetch record")
