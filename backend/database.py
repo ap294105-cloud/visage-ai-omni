@@ -86,6 +86,10 @@ def init_db():
                     dermal_json TEXT
                 )
             ''')
+        c.execute('''
+            CREATE INDEX IF NOT EXISTS idx_scans_user_id_ts
+            ON scans (user_id, timestamp DESC)
+        ''')
         conn.commit()
     finally:
         conn.close()
@@ -107,17 +111,27 @@ def insert_scan(user_id: str, full_name: str, age: str, gender: str, image_bytes
             VALUES ({param}, {param}, {param}, {param}, {param}, {param}, {param}, {param}, {param})
         ''', (user_id, full_name, age, gender, timestamp, image_b64, vitals_str, empathic_str, dermal_str))
         
+        c.execute('''
+            CREATE INDEX IF NOT EXISTS idx_scans_user_id_ts
+            ON scans (user_id, timestamp DESC)
+        ''')
         conn.commit()
     finally:
         conn.close()
 
-def get_all_scans():
+def get_all_scans(limit: int = 100, offset: int = 0):
+    safe_limit = max(1, min(int(limit), 500))
+    safe_offset = max(0, int(offset))
     conn, is_pg = get_connection()
     try:
         if not is_pg:
             conn.row_factory = sqlite3.Row
         c = conn.cursor()
-        c.execute('SELECT * FROM scans ORDER BY timestamp DESC')
+        param = "%s" if is_pg else "?"
+        c.execute(
+            f'SELECT * FROM scans ORDER BY timestamp DESC LIMIT {param} OFFSET {param}',
+            (safe_limit, safe_offset),
+        )
         rows = c.fetchall()
         return [_row_to_scan_dict(row, c, is_pg) for row in rows]
     finally:
