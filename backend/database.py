@@ -12,11 +12,13 @@ def get_connection():
         url = DATABASE_URL
         if url.startswith("postgres://"):
             url = url.replace("postgres://", "postgresql://", 1)
-        conn = psycopg2.connect(url)
+        conn = psycopg2.connect(url, connect_timeout=10)
         return conn, True
     else:
         DB_PATH = os.path.join(os.path.dirname(__file__), 'visage_scans.db')
         conn = sqlite3.connect(DB_PATH, timeout=15.0)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
         return conn, False
 
 def _safe_json_loads(raw) -> dict:
@@ -99,7 +101,8 @@ def insert_scan(user_id: str, full_name: str, age: str, gender: str, image_bytes
     try:
         c = conn.cursor()
         timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        image_b64 = base64.b64encode(image_bytes).decode('utf-8')
+        image_b64 = base64.b64encode(image_bytes or b"").decode('utf-8')
+        metrics = metrics or {}
         
         vitals_str = json.dumps(metrics.get("vitals_ai", {}))
         empathic_str = json.dumps(metrics.get("empathic_ai", {}))
