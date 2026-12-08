@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, AreaChart, Area } from 'recharts';
 import { Activity, Users, CheckCircle, AlertTriangle, ShieldCheck, Sparkles, Zap, ArrowRight, Camera, Cpu, ExternalLink } from 'lucide-react';
 
@@ -27,6 +27,36 @@ const consensusData = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('landing'); // 'landing' or 'dashboard'
+  const [backendStatus, setBackendStatus] = useState('checking'); // 'checking' | 'online' | 'degraded' | 'offline'
+
+  useEffect(() => {
+    if (activeTab !== 'dashboard') return;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    setBackendStatus('checking');
+
+    fetch(`${API_BASE_URL}/health`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) {
+          setBackendStatus('degraded');
+          return;
+        }
+        return res.json().then((data) => {
+          setBackendStatus(data?.status === 'ok' ? 'online' : 'degraded');
+        });
+      })
+      .catch((err) => {
+        if (err.name !== 'AbortError') {
+          setBackendStatus('offline');
+        }
+      })
+      .finally(() => clearTimeout(timeoutId));
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [activeTab]);
 
   return (
     <div className="min-h-screen bg-black text-[#dac5a7] font-sans antialiased selection:bg-brand-500/30 selection:text-white">
@@ -208,7 +238,32 @@ export default function App() {
           <div className="flex justify-between items-end border-b border-[#dac5a7]/10 pb-6">
             <div>
               <h2 className="text-3xl font-bold text-white tracking-tight">System Operations Console</h2>
-              <p className="text-slate-400 mt-1">Real-time Visage AI analytics and endpoint metrics</p>
+              <p className="text-slate-400 mt-1 flex items-center gap-3">
+                <span>Real-time Visage AI analytics and endpoint metrics</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full border border-white/10 bg-zinc-900">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      backendStatus === 'online'
+                        ? 'bg-emerald-400'
+                        : backendStatus === 'degraded'
+                        ? 'bg-amber-400'
+                        : backendStatus === 'offline'
+                        ? 'bg-red-400'
+                        : 'bg-slate-400 animate-pulse'
+                    }`}
+                  />
+                  <span>
+                    API:{' '}
+                    {backendStatus === 'online'
+                      ? 'Online'
+                      : backendStatus === 'degraded'
+                      ? 'Degraded'
+                      : backendStatus === 'offline'
+                      ? 'Offline (Cached)'
+                      : 'Checking...'}
+                  </span>
+                </span>
+              </p>
             </div>
             <button 
               type="button"
