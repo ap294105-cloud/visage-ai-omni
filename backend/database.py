@@ -154,3 +154,15 @@ def get_scan_by_user_id(user_id: str):
         return _row_to_scan_dict(row, c, is_pg)
     finally:
         conn.close()
+
+
+def check_db_health() -> bool:
+    """Verify database connectivity with a lightweight SELECT 1 probe."""
+    conn, _ = get_connection()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT 1")
+        c.fetchone()
+        return True
+    finally:
+        conn.close()
