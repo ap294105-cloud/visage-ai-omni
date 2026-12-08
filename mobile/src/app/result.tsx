@@ -42,6 +42,7 @@ export default function ResultScreen() {
   const fromAdmin = params.fromAdmin === 'true';
   
   const [stressScore, setStressScore] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
   
   // Parse passed metrics or use mock defaults if navigated to directly
   const defaultMetrics = {
@@ -90,12 +91,14 @@ export default function ResultScreen() {
   }, [targetStress]);
 
   const exportPDF = async () => {
+    if (isExporting) return;
     if (Platform.OS !== 'web' || !html2canvas || !jsPDF) {
       Alert.alert('Unavailable on Native', 'PDF report export is currently supported on the web app.');
       return;
     }
     const element = document.getElementById('capture-area');
     if (!element) return;
+    setIsExporting(true);
     try {
       const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#000000' });
       const imgData = canvas.toDataURL('image/jpeg', 1.0);
@@ -104,16 +107,21 @@ export default function ResultScreen() {
       pdf.save('Visage_Clinical_Report.pdf');
     } catch (e) {
       console.error(e);
+      Alert.alert('Export Failed', 'Could not generate the PDF report. Please try again.');
+    } finally {
+      setIsExporting(false);
     }
   };
 
   const shareImage = async () => {
+    if (isExporting) return;
     if (Platform.OS !== 'web' || !html2canvas) {
       Alert.alert('Unavailable on Native', 'Report image sharing is currently supported on the web app.');
       return;
     }
     const element = document.getElementById('capture-area');
     if (!element) return;
+    setIsExporting(true);
     try {
       const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#000000' });
       const imgData = canvas.toDataURL('image/jpeg', 1.0);
@@ -140,6 +148,9 @@ export default function ResultScreen() {
       link.click();
     } catch (e) {
       console.error(e);
+      Alert.alert('Share Failed', 'Could not export the report image. Please try again.');
+    } finally {
+      setIsExporting(false);
     }
   };
 
