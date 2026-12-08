@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException
+from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from typing import Optional
@@ -117,9 +117,12 @@ async def analyze_facial_features(
         raise HTTPException(status_code=500, detail="Internal AI Engine Error")
 
 @router.get("/admin/records")
-def fetch_admin_records():
+def fetch_admin_records(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
     try:
-        records = get_all_scans()
+        records = get_all_scans(limit=limit, offset=offset)
         return {"status": "success", "count": len(records), "data": records}
     except Exception as e:
         print(f"DB Error: {e}")
