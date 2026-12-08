@@ -23,10 +23,15 @@ export default function App() {
     if (!showQrPrompt || !subjectId) return;
 
     let isMounted = true;
+    let inFlight = false;
+    const controller = new AbortController();
     const interval = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const res = await fetch(`${backendHost}/api/v2/admin/record/${encodeURIComponent(subjectId)}`, {
-          headers: { 'Bypass-Tunnel-Reminder': 'true' }
+          headers: { 'Bypass-Tunnel-Reminder': 'true' },
+          signal: controller.signal,
         });
         if (res.ok && isMounted) {
           const json = await res.json();
@@ -50,13 +55,16 @@ export default function App() {
             });
           }
         }
-      } catch (e) {
+      } catch {
         // fail silently and try again
+      } finally {
+        inFlight = false;
       }
     }, 2000);
 
     return () => {
       isMounted = false;
+      controller.abort();
       clearInterval(interval);
     };
   }, [showQrPrompt, subjectId, backendHost, router]);
