@@ -19,6 +19,19 @@ def get_connection():
         conn = sqlite3.connect(DB_PATH, timeout=15.0)
         return conn, False
 
+def _safe_json_loads(raw) -> dict:
+    """Parse a JSON column safely, returning {} on null or malformed payloads."""
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except (TypeError, ValueError):
+        return {}
+
+
 def _row_to_scan_dict(row, cursor, is_pg: bool) -> dict:
     if is_pg:
         colnames = [desc[0] for desc in cursor.description]
@@ -34,9 +47,9 @@ def _row_to_scan_dict(row, cursor, is_pg: bool) -> dict:
         "gender": row_dict["gender"],
         "timestamp": row_dict["timestamp"],
         "image_base64": row_dict["image_base64"],
-        "vitals_ai": json.loads(row_dict["vitals_json"]),
-        "empathic_ai": json.loads(row_dict["empathic_json"]),
-        "dermal_health": json.loads(row_dict["dermal_json"])
+        "vitals_ai": _safe_json_loads(row_dict.get("vitals_json")),
+        "empathic_ai": _safe_json_loads(row_dict.get("empathic_json")),
+        "dermal_health": _safe_json_loads(row_dict.get("dermal_json"))
     }
 
 def init_db():
