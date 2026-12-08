@@ -11,9 +11,15 @@ const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://visage-backend.onr
 
 async function webUriToBlob(uri: string): Promise<Blob> {
   if (uri.startsWith('data:')) {
-    const parts = uri.split(',');
-    const byteString = atob(parts[1]);
-    const mimeString = parts[0].split(':')[1].split(';')[0];
+    const commaIdx = uri.indexOf(',');
+    if (commaIdx === -1) {
+      throw new Error('Malformed data URI');
+    }
+    const header = uri.slice(0, commaIdx);
+    const payload = uri.slice(commaIdx + 1);
+    const byteString = atob(payload);
+    const mimeMatch = /^data:([^;,]+)/i.exec(header);
+    const mimeString = mimeMatch ? mimeMatch[1] : 'image/jpeg';
     const ab = new ArrayBuffer(byteString.length);
     const ia = new Uint8Array(ab);
     for (let i = 0; i < byteString.length; i++) {
@@ -100,10 +106,14 @@ export default function CaptureScreen() {
     }
 
     if (flowState !== 'align_face') return;
-    
+
     let isMounted = true;
+    let inFlight = false;
+    const controller = new AbortController();
+
     const interval = setInterval(async () => {
-      if (!cameraRef.current) return;
+      if (!cameraRef.current || inFlight) return;
+      inFlight = true;
       try {
         const photo = await cameraRef.current.takePictureAsync({ quality: 0.1, base64: false });
         if (!photo?.uri || !isMounted) return;
@@ -111,25 +121,29 @@ export default function CaptureScreen() {
         const formData = new FormData();
         const blob = await webUriToBlob(photo.uri);
         formData.append('image_payload', blob, 'val.jpg');
-        
+
         const response = await fetch(`${API_BASE}/api/v2/analyze/validate_face`, {
           method: 'POST',
           body: formData,
-          headers: { 'Bypass-Tunnel-Reminder': 'true' }
+          headers: { 'Bypass-Tunnel-Reminder': 'true' },
+          signal: controller.signal,
         });
-        
+
         if (response.ok && isMounted) {
           const json = await response.json();
           setIsFaceCentered(json.face_centered && json.face_detected);
           setIsForeheadVisible(json.forehead_visible && json.face_detected);
         }
-      } catch (e) {
+      } catch {
         // fail silently for validation loop
+      } finally {
+        inFlight = false;
       }
     }, 1500);
-    
+
     return () => {
       isMounted = false;
+      controller.abort();
       clearInterval(interval);
     };
   }, [flowState]);
