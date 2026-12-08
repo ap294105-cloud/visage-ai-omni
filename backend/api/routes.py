@@ -7,6 +7,15 @@ import base64
 import uuid
 
 router = APIRouter()
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_BASE64_CHARS = (MAX_IMAGE_BYTES * 4 // 3) + 64
+
+
+async def _read_bounded_upload(upload: UploadFile) -> bytes:
+    data = await upload.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image payload exceeds 10 MB limit.")
+    return data
 
 
 class VitalsAI(BaseModel):
@@ -59,10 +68,14 @@ async def validate_face(
     image_payload: UploadFile = File(...)
 ):
     try:
-        image_bytes = await image_payload.read()
+        image_bytes = await _read_bounded_upload(image_payload)
+        if not image_bytes:
+            return ValidationResponse(face_detected=False, face_centered=False, forehead_visible=False)
         res = await run_in_threadpool(validate_face_fast, image_bytes)
         return ValidationResponse(**res)
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         return ValidationResponse(face_detected=False, face_centered=False, forehead_visible=False)
 
 @router.post("/analyze/facial_feature_set", response_model=AnalysisResponse)
@@ -82,13 +95,17 @@ async def analyze_facial_features(
             raise ValueError("user_id cannot be empty.")
 
         # Resolve image bytes from base64 or file upload
-        if image_base64:
-            # Strip data URI prefix if present
-            if "," in image_base64:
-                image_base64 = image_base64.split(",", 1)[1]
-            image_bytes = base64.b64decode(image_base64.strip(), validate=True)
+        if image_base64 and image_base64.strip():
+            # Strip data URI prefix and embedded whitespace if present
+            raw_b64 = image_base64.split(",", 1)[1] if "," in image_base64 else image_base64
+            clean_b64 = "".join(raw_b64.split())
+            if len(clean_b64) > MAX_BASE64_CHARS:
+                raise HTTPException(status_code=413, detail="Image payload exceeds 10 MB limit.")
+            image_bytes = base64.b64decode(clean_b64, validate=True)
+            if len(image_bytes) > MAX_IMAGE_BYTES:
+                raise HTTPException(status_code=413, detail="Image payload exceeds 10 MB limit.")
         elif image_payload:
-            image_bytes = await image_payload.read()
+            image_bytes = await _read_bounded_upload(image_payload)
         else:
             raise ValueError("No image payload provided.")
 
@@ -107,6 +124,8 @@ async def analyze_facial_features(
             analysis_id=f"req-{clean_user_id[:5]}-{uuid.uuid4().hex[:8]}",
             metrics=Metrics(**ml_results)
         )
+    except HTTPException:
+        raise
     except ValueError as ve:
         # Catch specific ML engine validation errors (NO_FACE_DETECTED, etc.)
         raise HTTPException(status_code=400, detail=str(ve))
