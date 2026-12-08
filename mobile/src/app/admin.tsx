@@ -24,25 +24,43 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const fetchRecords = async () => {
+  const fetchRecords = async (externalSignal?: AbortSignal) => {
     setLoading(true);
     setError('');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort);
+
     try {
       const res = await fetch(API_URL, {
-        headers: { 'Bypass-Tunnel-Reminder': 'true' }
+        headers: { 'Bypass-Tunnel-Reminder': 'true' },
+        signal: controller.signal,
       });
       if (!res.ok) throw new Error('Failed to fetch admin records');
       const json = await res.json();
-      setRecords(json.data || []);
+      if (!controller.signal.aborted) {
+        setRecords(json.data || []);
+      }
     } catch (err: any) {
-      setError(err.message || 'Network error');
+      if (err?.name === 'AbortError') {
+        if (!externalSignal?.aborted) {
+          setError('Request timed out while fetching admin records');
+        }
+      } else {
+        setError(err.message || 'Network error');
+      }
     } finally {
-      setLoading(false);
+      clearTimeout(timeoutId);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+      if (!externalSignal?.aborted) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && ADMIN_ID && ADMIN_PASSWORD) {
       try {
         const stored = window.localStorage.getItem('adminLoggedIn');
         if (stored === 'true') {
@@ -86,9 +104,10 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (isLoggedIn) {
-      fetchRecords();
-    }
+    if (!isLoggedIn) return;
+    const controller = new AbortController();
+    fetchRecords(controller.signal);
+    return () => controller.abort();
   }, [isLoggedIn]);
 
   if (!isLoggedIn) {
