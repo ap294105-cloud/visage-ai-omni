@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, SafeAreaView, ScrollView, Image, ActivityIndicator, TouchableOpacity, TextInput, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -23,14 +23,36 @@ export default function AdminDashboard() {
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const manualRefreshControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      manualRefreshControllerRef.current?.abort();
+    };
+  }, []);
 
   const fetchRecords = async (externalSignal?: AbortSignal) => {
+    const validExternalSignal =
+      externalSignal && typeof externalSignal.addEventListener === 'function' ? externalSignal : undefined;
+
+    if (!validExternalSignal) {
+      manualRefreshControllerRef.current?.abort();
+    }
+
     setLoading(true);
     setError('');
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    if (!validExternalSignal) {
+      manualRefreshControllerRef.current = controller;
+    }
+
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10000);
     const onExternalAbort = () => controller.abort();
-    externalSignal?.addEventListener('abort', onExternalAbort);
+    validExternalSignal?.addEventListener('abort', onExternalAbort);
 
     try {
       const res = await fetch(API_URL, {
@@ -44,7 +66,7 @@ export default function AdminDashboard() {
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') {
-        if (!externalSignal?.aborted) {
+        if (timedOut && !validExternalSignal?.aborted) {
           setError('Request timed out while fetching admin records');
         }
       } else {
@@ -52,8 +74,12 @@ export default function AdminDashboard() {
       }
     } finally {
       clearTimeout(timeoutId);
-      externalSignal?.removeEventListener('abort', onExternalAbort);
-      if (!externalSignal?.aborted) {
+      validExternalSignal?.removeEventListener('abort', onExternalAbort);
+      const isLatestManual = !validExternalSignal && manualRefreshControllerRef.current === controller;
+      if (isLatestManual) {
+        manualRefreshControllerRef.current = null;
+      }
+      if ((validExternalSignal && !validExternalSignal.aborted) || (isLatestManual && (!controller.signal.aborted || timedOut))) {
         setLoading(false);
       }
     }
@@ -172,8 +198,12 @@ export default function AdminDashboard() {
           <Text style={styles.headerSubtitle}>Subject Intelligence Database</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity style={[styles.refreshBtn, { marginRight: 12 }]} onPress={fetchRecords}>
-            <Text style={styles.refreshText}>REFRESH</Text>
+          <TouchableOpacity
+            style={[styles.refreshBtn, { marginRight: 12, opacity: loading ? 0.5 : 1 }]}
+            onPress={() => fetchRecords()}
+            disabled={loading}
+          >
+            <Text style={styles.refreshText}>{loading ? 'REFRESHING...' : 'REFRESH'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
             <Text style={styles.logoutText}>LOGOUT</Text>
@@ -204,7 +234,7 @@ export default function AdminDashboard() {
             const skinHex = r.dermal_health?.skin_tone_hex;
 
             return (
-            <TouchableOpacity key={r.id || i} style={styles.card} onPress={() => handleCardPress(r)} activeOpacity={0.7}>
+            <TouchableOpacity key={r.id ?? i} style={styles.card} onPress={() => handleCardPress(r)} activeOpacity={0.7}>
               <View style={styles.cardHeader}>
                 <View>
                   <Text style={styles.recordId}>{r.user_id || 'UNKNOWN'}</Text>
