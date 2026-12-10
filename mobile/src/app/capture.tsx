@@ -29,7 +29,13 @@ async function webUriToBlob(uri: string): Promise<Blob> {
   }
   return new Promise<Blob>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.onload = () => resolve(xhr.response);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+        resolve(xhr.response);
+      } else {
+        reject(new Error(`Failed to fetch blob (status ${xhr.status})`));
+      }
+    };
     xhr.onerror = () => reject(new Error('Failed to fetch blob'));
     xhr.responseType = 'blob';
     xhr.open('GET', uri, true);
@@ -59,6 +65,7 @@ export default function CaptureScreen() {
 
   const [flowState, setFlowState] = useState<FlowState>('camera_select');
   const [scanProgress, setScanProgress] = useState(0);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const scannerAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -93,6 +100,7 @@ export default function CaptureScreen() {
 
   const triggerScan = () => {
     if (!isReady) return;
+    setAnalysisError(null);
     setFlowState('scanning');
     setScanProgress(0);
   };
@@ -211,12 +219,13 @@ export default function CaptureScreen() {
       }
       if (isCancelled()) return;
       
+      const safeLux = Number.isFinite(lux) && lux >= 0 ? lux : 500;
       const formData = new FormData();
       formData.append('user_id', subjectId);
       formData.append('full_name', fullName);
       formData.append('age', age);
       formData.append('gender', gender);
-      formData.append('ambient_lux', lux.toString());
+      formData.append('ambient_lux', safeLux.toString());
       formData.append('calibration_index', '1');
       
       if (Platform.OS === 'web') {
@@ -228,7 +237,8 @@ export default function CaptureScreen() {
         } else {
           const filename = photo.uri.split('/').pop() || 'photo.jpg';
           const match = /\.(\w+)$/.exec(filename);
-          const type = match ? `image/${match[1]}` : `image/jpeg`;
+          const ext = match ? match[1].toLowerCase() : 'jpeg';
+          const type = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
           formData.append('image_payload', { uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri, name: filename, type } as any);
         }
       }
@@ -245,8 +255,12 @@ export default function CaptureScreen() {
       if (isCancelled()) return;
 
       if (!response.ok) {
+        const msg = 'Engine could not validate biometric markers. Please re-align and retry.';
+        setAnalysisError(msg);
         setFlowState('align_face');
-        Alert.alert("Analysis Failed", "Engine could not validate biometric markers.");
+        if (Platform.OS !== 'web') {
+          Alert.alert("Analysis Failed", msg);
+        }
         return;
       }
       
@@ -260,8 +274,12 @@ export default function CaptureScreen() {
     } catch (e: any) {
       if (e?.name === 'AbortError' || isCancelled()) return;
       console.error(e);
+      const msg = 'Lost connection to the Clinical Engine. Please check network and retry.';
+      setAnalysisError(msg);
       setFlowState('align_face');
-      Alert.alert("Network Error", "Lost connection to the Clinical Engine.");
+      if (Platform.OS !== 'web') {
+        Alert.alert("Network Error", msg);
+      }
     }
   };
 
@@ -339,6 +357,11 @@ export default function CaptureScreen() {
                   <View style={isLightingGood ? styles.indicatorActive : styles.indicatorInactive} />
                   <Text style={isLightingGood ? styles.textCheck : styles.textCross}>LUX LEVELS OPTIMAL</Text>
                 </View>
+                {analysisError && (
+                  <View style={styles.errorBanner}>
+                    <Text style={styles.errorBannerText}>{analysisError}</Text>
+                  </View>
+                )}
                 <TouchableOpacity 
                   style={[styles.btnScan, !isReady && styles.btnDisabled]} 
                   onPress={triggerScan}
@@ -457,6 +480,8 @@ const styles = StyleSheet.create({
   btnScan: { backgroundColor: '#FFF', paddingVertical: 14, alignItems: 'center', marginTop: 10 },
   btnScanText: { color: '#000', fontSize: 11, fontWeight: '700', letterSpacing: 1.5 },
   btnDisabled: { backgroundColor: '#222' },
+  errorBanner: { backgroundColor: 'rgba(239, 68, 68, 0.14)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.35)', paddingVertical: 8, paddingHorizontal: 12, marginBottom: 10 },
+  errorBannerText: { color: '#fca5a5', fontSize: 11, letterSpacing: 0.4 },
 
   scanningOverlayTransparent: { ...StyleSheet.absoluteFillObject, backgroundColor: 'transparent' },
   
