@@ -77,6 +77,13 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(row["empathic_ai"], {})
         self.assertEqual(row["dermal_health"], {})
 
+    def test_get_all_scans_clamps_negative_offset_and_zero_limit(self):
+        database.insert_scan("u1", "User 1", "25", "Female", b"img", {})
+        database.insert_scan("u2", "User 2", "26", "Male", b"img", {})
+
+        rows = database.get_all_scans(limit=0, offset=-10)
+        self.assertEqual(len(rows), 1)
+
     def test_check_db_health_returns_true(self):
         self.assertTrue(database.check_db_health())
 

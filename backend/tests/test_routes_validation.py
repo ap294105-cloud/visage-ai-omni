@@ -73,6 +73,11 @@ class RoutesValidationTests(unittest.TestCase):
             routes.fetch_single_record("   ")
         self.assertEqual(ctx.exception.status_code, 400)
 
+    def test_fetch_single_record_rejects_oversized_user_id(self):
+        with self.assertRaises(HTTPException) as ctx:
+            routes.fetch_single_record("u" * 129)
+        self.assertEqual(ctx.exception.status_code, 400)
+
     def test_fetch_single_record_returns_404_when_missing(self):
         with patch.object(routes, "get_scan_by_user_id", return_value=None):
             with self.assertRaises(HTTPException) as ctx:
@@ -95,6 +100,74 @@ class RoutesValidationTests(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 400)
 
+    def test_analyze_rejects_invalid_base64(self):
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(
+                routes.analyze_facial_features(
+                    user_id="user-1",
+                    full_name="Test User",
+                    age="30",
+                    gender="Other",
+                    ambient_lux=200.0,
+                    calibration_index=1,
+                    image_payload=None,
+                    image_base64="data:image/jpeg;base64,not!valid!b64",
+                )
+            )
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, "Invalid base64 image payload.")
+
+    def test_analyze_rejects_oversized_base64(self):
+        oversized_b64 = "A" * (routes.MAX_BASE64_CHARS + 1)
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(
+                routes.analyze_facial_features(
+                    user_id="user-1",
+                    full_name="Test User",
+                    age="30",
+                    gender="Other",
+                    ambient_lux=200.0,
+                    calibration_index=1,
+                    image_payload=None,
+                    image_base64=oversized_b64,
+                )
+            )
+        self.assertEqual(ctx.exception.status_code, 413)
+
+    def test_analyze_accepts_whitespace_data_uri_base64_and_persists(self):
+        with patch.object(routes, "insert_scan") as insert_mock:
+            res = asyncio.run(
+                routes.analyze_facial_features(
+                    user_id=" user-42 ",
+                    full_name="  Jane Doe ",
+                    age=" 28 ",
+                    gender=" Female ",
+                    ambient_lux=350.0,
+                    calibration_index=0,
+                    image_payload=None,
+                    image_base64="data:image/jpeg;base64,AQI\n D",
+                )
+            )
+        self.assertEqual(res.status, "success")
+        self.assertTrue(res.analysis_id.startswith("req-user--"))
+        insert_mock.assert_called_once()
+        self.assertEqual(insert_mock.call_args.args[0], "user-42")
+        self.assertEqual(insert_mock.call_args.args[4], b"\x01\x02\x03")
+
+    def test_validate_face_handles_empty_and_oversized_uploads(self):
+        empty_res = asyncio.run(routes.validate_face(FakeUploadFile(b"")))
+        self.assertFalse(empty_res.face_detected)
+
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(routes.validate_face(FakeUploadFile(b"x" * (routes.MAX_IMAGE_BYTES + 1))))
+        self.assertEqual(ctx.exception.status_code, 413)
+
+    def test_fetch_admin_records_forwards_pagination(self):
+        with patch.object(routes, "get_all_scans", return_value=[{"user_id": "u1"}]) as list_mock:
+            body = routes.fetch_admin_records(limit=25, offset=50)
+        list_mock.assert_called_once_with(limit=25, offset=50)
+        self.assertEqual(body["count"], 1)
+
     def test_health_check_returns_503_when_db_unhealthy(self):
         response = Response()
         with patch.object(main, "check_db_health", return_value=False), patch.object(
@@ -103,6 +176,15 @@ class RoutesValidationTests(unittest.TestCase):
             body = asyncio.run(main.health_check(response))
         self.assertEqual(response.status_code, 503)
         self.assertEqual(body["status"], "degraded")
+
+    def test_health_check_returns_503_when_model_missing(self):
+        response = Response()
+        with patch.object(main, "check_db_health", return_value=True), patch.object(
+            main.os.path, "isfile", return_value=False
+        ):
+            body = asyncio.run(main.health_check(response))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(body, {"status": "degraded", "database": True, "model": False})
 
     def test_health_check_returns_ok_when_ready(self):
         response = Response()
