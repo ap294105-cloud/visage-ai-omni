@@ -17,7 +17,6 @@ def get_connection():
     else:
         DB_PATH = os.path.join(os.path.dirname(__file__), 'visage_scans.db')
         conn = sqlite3.connect(DB_PATH, timeout=15.0)
-        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         return conn, False
 
@@ -74,6 +73,7 @@ def init_db():
                 )
             ''')
         else:
+            c.execute("PRAGMA journal_mode=WAL")
             c.execute('''
                 CREATE TABLE IF NOT EXISTS scans (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -113,11 +113,6 @@ def insert_scan(user_id: str, full_name: str, age: str, gender: str, image_bytes
             INSERT INTO scans (user_id, full_name, age, gender, timestamp, image_base64, vitals_json, empathic_json, dermal_json)
             VALUES ({param}, {param}, {param}, {param}, {param}, {param}, {param}, {param}, {param})
         ''', (user_id, full_name, age, gender, timestamp, image_b64, vitals_str, empathic_str, dermal_str))
-        
-        c.execute('''
-            CREATE INDEX IF NOT EXISTS idx_scans_user_id_ts
-            ON scans (user_id, timestamp DESC)
-        ''')
         conn.commit()
     finally:
         conn.close()
