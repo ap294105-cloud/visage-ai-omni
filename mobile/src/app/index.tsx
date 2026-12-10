@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, Dimensions, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 
 // Conditionally import Three.js components only on web
@@ -15,9 +15,6 @@ if (Platform.OS === 'web') {
     // Three.js not available, will render without 3D
   }
 }
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isMobile = SCREEN_WIDTH < 768;
 
 // ─── SECTION DATA ──────────────────────────────────────────────────────────────
 const STREAMS = [
@@ -208,7 +205,7 @@ export default function LandingPage() {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>THE SCIENCE</Text>
           </View>
-          <Text style={styles.sectionTitle}>5-Stream Bayesian{'\n'}Fusion Engine</Text>
+          <Text style={[styles.sectionTitle, responsiveMobile && styles.sectionTitleMobile]}>5-Stream Bayesian{'\n'}Fusion Engine</Text>
           <Text style={styles.sectionSubtitle}>
             Visage AI simultaneously extracts and mathematically fuses five independent
             biometric streams using Bayes' Theorem to achieve certainty levels impossible
@@ -217,7 +214,7 @@ export default function LandingPage() {
 
           {/* Bayesian Formula */}
           <View style={styles.formulaCard}>
-            <Text style={styles.formulaText}>
+            <Text style={[styles.formulaText, responsiveMobile && styles.formulaTextMobile]}>
               P(State|Evidence) = [P(Evidence|State) × P(State)] / P(Evidence)
             </Text>
             <Text style={styles.formulaCaption}>
@@ -228,7 +225,7 @@ export default function LandingPage() {
           {/* Stream Cards */}
           <View style={styles.streamGrid}>
             {STREAMS.map((stream, i) => (
-              <View key={i} style={styles.streamCard}>
+              <View key={i} style={[styles.streamCard, responsiveMobile && styles.streamCardMobile]}>
                 <View style={[styles.streamIconWrap, { backgroundColor: stream.color + '18' }]}>
                   <Text style={styles.streamIcon}>{stream.icon}</Text>
                 </View>
@@ -249,12 +246,12 @@ export default function LandingPage() {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>HOW IT WORKS</Text>
           </View>
-          <Text style={styles.sectionTitle}>Three Simple Steps</Text>
+          <Text style={[styles.sectionTitle, responsiveMobile && styles.sectionTitleMobile]}>Three Simple Steps</Text>
           <Text style={styles.sectionSubtitle}>
             No wearables. No sensors. Just your camera.
           </Text>
 
-          <View style={styles.stepsRow}>
+          <View style={[styles.stepsRow, responsiveMobile && styles.stepsRowMobile]}>
             {[
               { num: '01', title: 'Enter Details', desc: 'Provide your name, age, and sex for calibration. Your data stays on-device.' },
               { num: '02', title: 'Face the Camera', desc: 'Our AI guides you into the optimal position. Hold still for 30 seconds.' },
@@ -276,7 +273,7 @@ export default function LandingPage() {
           <View style={styles.sectionBadge}>
             <Text style={styles.sectionBadgeText}>TRUST & PRIVACY</Text>
           </View>
-          <Text style={styles.sectionTitle}>Your Data.{'\n'}Your Privacy.{'\n'}Our Promise.</Text>
+          <Text style={[styles.sectionTitle, responsiveMobile && styles.sectionTitleMobile]}>Your Data.{'\n'}Your Privacy.{'\n'}Our Promise.</Text>
           <Text style={styles.sectionSubtitle}>
             Visage AI was engineered with a privacy-first architecture.
             We believe your biometric data belongs to you and only you.
@@ -284,7 +281,7 @@ export default function LandingPage() {
 
           <View style={styles.securityGrid}>
             {SECURITY_FEATURES.map((feature, i) => (
-              <View key={i} style={styles.securityCard}>
+              <View key={i} style={[styles.securityCard, responsiveMobile && styles.securityCardMobile]}>
                 <Text style={styles.securityIcon}>{feature.icon}</Text>
                 <Text style={styles.securityTitle}>{feature.title}</Text>
                 <Text style={styles.securityDesc}>{feature.description}</Text>
@@ -297,7 +294,7 @@ export default function LandingPage() {
       {/* ══════════ FINAL CTA ══════════ */}
       <View style={styles.ctaSection}>
         <View style={styles.ctaInner}>
-          <Text style={styles.ctaTitle}>Ready to See{'\n'}What Your Face Reveals?</Text>
+          <Text style={[styles.ctaTitle, responsiveMobile && styles.ctaTitleMobile]}>Ready to See{'\n'}What Your Face Reveals?</Text>
           <Text style={styles.ctaSubtitle}>
             Experience the world's most advanced contactless biometric scan.
             It takes 30 seconds and requires nothing but your camera.
@@ -336,7 +333,7 @@ const styles = StyleSheet.create({
 
   // ── Hero ────────────────────────────────
   heroContainer: {
-    height: Platform.OS === 'web' ? '100vh' as any : Dimensions.get('window').height,
+    height: Platform.OS === 'web' ? '100vh' as any : 700,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -389,7 +386,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     color: '#ffffff',
-    fontSize: isMobile ? 52 : 80,
+    fontSize: 80,
     fontWeight: '900',
     letterSpacing: 8,
     textAlign: 'center',
@@ -403,14 +400,14 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: {
     color: 'rgba(255, 255, 255, 0.5)',
-    fontSize: isMobile ? 16 : 20,
+    fontSize: 20,
     textAlign: 'center',
-    lineHeight: isMobile ? 24 : 32,
+    lineHeight: 32,
     letterSpacing: 1,
     marginBottom: 40,
   },
   buttonRow: {
-    flexDirection: isMobile ? 'column' : 'row',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
     marginBottom: 32,
@@ -501,12 +498,16 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: '#ffffff',
-    fontSize: isMobile ? 32 : 44,
+    fontSize: 44,
     fontWeight: '900',
     textAlign: 'center',
-    lineHeight: isMobile ? 40 : 56,
+    lineHeight: 56,
     marginBottom: 16,
     letterSpacing: 1,
+  },
+  sectionTitleMobile: {
+    fontSize: 32,
+    lineHeight: 40,
   },
   sectionSubtitle: {
     color: 'rgba(255, 255, 255, 0.45)',
@@ -532,12 +533,15 @@ const styles = StyleSheet.create({
   },
   formulaText: {
     color: '#a78bfa',
-    fontSize: isMobile ? 12 : 16,
+    fontSize: 16,
     fontWeight: '700',
     letterSpacing: 1,
     fontFamily: Platform.OS === 'web' ? 'monospace' : 'System',
     textAlign: 'center',
     marginBottom: 12,
+  },
+  formulaTextMobile: {
+    fontSize: 12,
   },
   formulaCaption: {
     color: 'rgba(255, 255, 255, 0.3)',
@@ -556,9 +560,13 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.06)',
     borderRadius: 16,
     padding: 24,
-    flexDirection: isMobile ? 'column' : 'row',
-    alignItems: isMobile ? 'flex-start' : 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 20,
+  },
+  streamCardMobile: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
   },
   streamIconWrap: {
     width: 56,
@@ -595,8 +603,11 @@ const styles = StyleSheet.create({
   // ── Steps ───────────────────────────────
   stepsRow: {
     width: '100%',
-    flexDirection: isMobile ? 'column' : 'row',
+    flexDirection: 'row',
     gap: 20,
+  },
+  stepsRowMobile: {
+    flexDirection: 'column',
   },
   stepCard: {
     flex: 1,
@@ -637,12 +648,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   securityCard: {
-    width: isMobile ? '100%' : '47%' as any,
+    width: '47%' as any,
     backgroundColor: 'rgba(255, 255, 255, 0.02)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
     borderRadius: 16,
     padding: 28,
+  },
+  securityCardMobile: {
+    width: '100%',
   },
   securityIcon: {
     fontSize: 32,
@@ -675,16 +689,20 @@ const styles = StyleSheet.create({
   },
   ctaTitle: {
     color: '#ffffff',
-    fontSize: isMobile ? 32 : 44,
+    fontSize: 44,
     fontWeight: '900',
     textAlign: 'center',
-    lineHeight: isMobile ? 40 : 56,
+    lineHeight: 56,
     marginBottom: 20,
     ...(Platform.OS === 'web' ? {
       textShadowColor: 'rgba(124, 58, 237, 0.4)',
       textShadowOffset: { width: 0, height: 0 },
       textShadowRadius: 30,
     } : {}),
+  },
+  ctaTitleMobile: {
+    fontSize: 32,
+    lineHeight: 40,
   },
   ctaSubtitle: {
     color: 'rgba(255, 255, 255, 0.4)',
