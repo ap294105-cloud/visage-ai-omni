@@ -5,7 +5,7 @@ Web landing page and operations dashboard for the Visage AI contactless biometri
 ## Features
 
 - **Platform Landing View**: Product overview, 5-stream biometric summary, and direct links to the facial scan flow and FastAPI OpenAPI docs (`/docs`).
-- **Operations Console View**: KPI cards and interactive Recharts visualizations (`AreaChart` for API latency trace, stacked `BarChart` for consensus success rate).
+- **Operations Console View**: Live backend `/health` probe (`Online`, `Degraded`, `Offline (Cached)` with 5s timeout), KPI cards, and interactive Recharts visualizations (`AreaChart` for API latency trace, stacked `BarChart` for consensus success rate).
 
 ## Environment Variables
 
