@@ -1,4 +1,5 @@
 import base64
+import binascii
 import datetime
 import logging
 import math
@@ -113,7 +114,10 @@ async def analyze_facial_features(
             clean_b64 = "".join(raw_b64.split())
             if len(clean_b64) > MAX_BASE64_CHARS:
                 raise HTTPException(status_code=413, detail="Image payload exceeds 10 MB limit.")
-            image_bytes = base64.b64decode(clean_b64, validate=True)
+            try:
+                image_bytes = base64.b64decode(clean_b64, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise ValueError("Invalid base64 image payload.") from exc
             if len(image_bytes) > MAX_IMAGE_BYTES:
                 raise HTTPException(status_code=413, detail="Image payload exceeds 10 MB limit.")
         elif image_payload:
@@ -160,8 +164,8 @@ def fetch_admin_records(
 @router.get("/admin/record/{user_id}")
 def fetch_single_record(user_id: str):
     clean_user_id = user_id.strip()
-    if not clean_user_id:
-        raise HTTPException(status_code=400, detail="user_id cannot be empty")
+    if not clean_user_id or len(clean_user_id) > 128:
+        raise HTTPException(status_code=400, detail="user_id must be between 1 and 128 characters")
     try:
         record = get_scan_by_user_id(clean_user_id)
         if not record:
