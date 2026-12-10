@@ -43,6 +43,7 @@ export default function ResultScreen() {
   
   const [stressScore, setStressScore] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   
   // Parse passed metrics or use mock defaults if navigated to directly
   const defaultMetrics = {
@@ -55,12 +56,14 @@ export default function ResultScreen() {
   
   if (params.metrics) {
     try {
+      const isPlainObject = (v: unknown): v is Record<string, any> =>
+        Boolean(v && typeof v === 'object' && !Array.isArray(v));
       const parsed = JSON.parse(params.metrics as string);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (isPlainObject(parsed)) {
         metrics = {
-          vitals_ai: { ...defaultMetrics.vitals_ai, ...(parsed.vitals_ai || {}) },
-          empathic_ai: { ...defaultMetrics.empathic_ai, ...(parsed.empathic_ai || {}) },
-          dermal_health: { ...defaultMetrics.dermal_health, ...(parsed.dermal_health || {}) },
+          vitals_ai: { ...defaultMetrics.vitals_ai, ...(isPlainObject(parsed.vitals_ai) ? parsed.vitals_ai : {}) },
+          empathic_ai: { ...defaultMetrics.empathic_ai, ...(isPlainObject(parsed.empathic_ai) ? parsed.empathic_ai : {}) },
+          dermal_health: { ...defaultMetrics.dermal_health, ...(isPlainObject(parsed.dermal_health) ? parsed.dermal_health : {}) },
         };
       }
     } catch (e) {
@@ -97,17 +100,22 @@ export default function ResultScreen() {
       return;
     }
     const element = document.getElementById('capture-area');
-    if (!element) return;
+    if (!element) {
+      setExportError('Report container is not ready for export.');
+      return;
+    }
+    setExportError(null);
     setIsExporting(true);
     try {
       const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#000000' });
       const imgData = canvas.toDataURL('image/jpeg', 1.0);
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [canvas.width, canvas.height] });
+      const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+      const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height] });
       pdf.addImage(imgData, 'JPEG', 0, 0, canvas.width, canvas.height);
       pdf.save('Visage_Clinical_Report.pdf');
     } catch (e) {
       console.error(e);
-      Alert.alert('Export Failed', 'Could not generate the PDF report. Please try again.');
+      setExportError('Could not generate the PDF report. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -120,7 +128,11 @@ export default function ResultScreen() {
       return;
     }
     const element = document.getElementById('capture-area');
-    if (!element) return;
+    if (!element) {
+      setExportError('Report container is not ready for export.');
+      return;
+    }
+    setExportError(null);
     setIsExporting(true);
     try {
       const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#000000' });
@@ -148,7 +160,7 @@ export default function ResultScreen() {
       link.click();
     } catch (e) {
       console.error(e);
-      Alert.alert('Share Failed', 'Could not export the report image. Please try again.');
+      setExportError('Could not export the report image. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -273,12 +285,26 @@ export default function ResultScreen() {
         </GlassCard>
         </View>
 
+        {exportError && (
+          <View style={styles.exportErrorBanner}>
+            <Text style={styles.exportErrorText}>{exportError}</Text>
+          </View>
+        )}
+
         <View style={styles.actionContainer}>
-          <TouchableOpacity style={styles.actionBtn} onPress={exportPDF}>
-            <Text style={styles.actionBtnText}>EXPORT PDF</Text>
+          <TouchableOpacity
+            style={[styles.actionBtn, isExporting && { opacity: 0.55 }]}
+            onPress={exportPDF}
+            disabled={isExporting}
+          >
+            <Text style={styles.actionBtnText}>{isExporting ? 'EXPORTING...' : 'EXPORT PDF'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionBtn, styles.actionBtnOutline]} onPress={shareImage}>
-            <Text style={[styles.actionBtnText, { color: '#fff' }]}>SHARE IMAGE</Text>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.actionBtnOutline, isExporting && { opacity: 0.55 }]}
+            onPress={shareImage}
+            disabled={isExporting}
+          >
+            <Text style={[styles.actionBtnText, { color: '#fff' }]}>{isExporting ? 'EXPORTING...' : 'SHARE IMAGE'}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -342,5 +368,7 @@ const styles = StyleSheet.create({
   actionBtnText: { color: '#000', fontSize: 12, fontWeight: '900', letterSpacing: 1 },
   exportBtnText: { color: '#fff', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
   backBtn: { backgroundColor: 'rgba(91, 83, 255, 0.15)', borderWidth: 1, borderColor: 'rgba(91, 83, 255, 0.3)', padding: 12, borderRadius: 8, marginBottom: 20, alignItems: 'center' },
-  backBtnText: { color: '#5b53ff', fontSize: 12, fontWeight: '900', letterSpacing: 2 }
+  backBtnText: { color: '#5b53ff', fontSize: 12, fontWeight: '900', letterSpacing: 2 },
+  exportErrorBanner: { backgroundColor: 'rgba(239, 68, 68, 0.14)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.35)', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 14, marginTop: 16 },
+  exportErrorText: { color: '#fca5a5', fontSize: 12, textAlign: 'center' }
 });
