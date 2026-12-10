@@ -31,28 +31,38 @@ export default function App() {
 
   useEffect(() => {
     if (activeTab !== 'dashboard') return;
+    let cleanedUp = false;
+    let timedOut = false;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 5000);
     setBackendStatus('checking');
 
     fetch(`${API_BASE_URL}/health`, { signal: controller.signal })
       .then((res) => {
+        if (cleanedUp) return;
         if (!res.ok) {
           setBackendStatus('degraded');
           return;
         }
         return res.json().then((data) => {
-          setBackendStatus(data?.status === 'ok' ? 'online' : 'degraded');
+          if (!cleanedUp) {
+            setBackendStatus(data?.status === 'ok' ? 'online' : 'degraded');
+          }
         });
       })
       .catch((err) => {
-        if (err.name !== 'AbortError') {
+        if (cleanedUp) return;
+        if (timedOut || err.name !== 'AbortError') {
           setBackendStatus('offline');
         }
       })
       .finally(() => clearTimeout(timeoutId));
 
     return () => {
+      cleanedUp = true;
       clearTimeout(timeoutId);
       controller.abort();
     };
